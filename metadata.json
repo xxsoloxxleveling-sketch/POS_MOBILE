@@ -1,0 +1,6 @@
+{
+  "name": "Mobile Spare Parts POS",
+  "description": "Phase 0 frontend shell for an offline-first mobile spare-parts POS.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
