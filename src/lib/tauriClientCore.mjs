@@ -176,13 +176,18 @@ export const databaseStatusFromInit = (status) => {
   }
 };
 
+/** Schema version the frontend is built against. Startup rejects any mismatch. */
+export const EXPECTED_SCHEMA_VERSION = 2;
+
 /**
  * Run the ordered initialization sequence.
  *
  * In browser mode the client is never touched — no invoke call occurs and no
  * fake database records are created. Inside Tauri the backend is initialized
- * and interrogated in a fixed order, and the confirmed results are returned for
- * the provider to expose to React.
+ * and interrogated in a fixed order. The reported health and schema version are
+ * verified before the app is declared ready, so an unhealthy database (foreign
+ * keys off, integrity failed, or an unexpected schema version) surfaces as a
+ * failed initialization instead of a false "ready" state.
  */
 export const performInitialization = async ({ runningInsideTauri, client }) => {
   if (!runningInsideTauri) {
@@ -193,6 +198,22 @@ export const performInitialization = async ({ runningInsideTauri, client }) => {
   const applicationInfo = await client.getApplicationInfo();
   const databaseHealth = await client.getDatabaseHealth();
   const schemaVersion = await client.getSchemaVersion();
+
+  if (
+    !databaseHealth?.healthy ||
+    !databaseHealth?.foreignKeysEnabled ||
+    !databaseHealth?.integrityOk ||
+    databaseHealth?.schemaVersion !== EXPECTED_SCHEMA_VERSION ||
+    schemaVersion !== EXPECTED_SCHEMA_VERSION
+  ) {
+    // Sanitized, code-bearing error so toClientError keeps it and the boot gate
+    // shows the failed state with retry rather than "Database: Ready".
+    throw {
+      code: 'database_unhealthy',
+      message: 'The local database did not pass its startup health check.',
+    };
+  }
+
   const storeSettings = await client.getStoreSettings();
 
   return {

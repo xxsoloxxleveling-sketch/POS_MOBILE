@@ -39,7 +39,7 @@ export function Sidebar({ activePath, routes, onNavigate }: SidebarProps) {
         {!collapsed && (
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold text-pos-text">Spare Parts POS</p>
-            <p className="truncate text-xs text-pos-muted">Phase 0 shell</p>
+            <p className="truncate text-xs text-pos-muted">Desktop terminal</p>
           </div>
         )}
       </div>

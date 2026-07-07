@@ -104,6 +104,45 @@ test('a failing command rejects and stops the sequence', async () => {
   assert.ok(!client.calls.includes('getStoreSettings'));
 });
 
+test('an unhealthy database rejects instead of reporting ready', async () => {
+  const client = makeMockClient({
+    getDatabaseHealth: async () =>
+      ({ healthy: false, schemaVersion: 2, foreignKeysEnabled: true, integrityOk: false }),
+  });
+
+  await assert.rejects(
+    () => performInitialization({ runningInsideTauri: true, client }),
+    (error) => error.code === 'database_unhealthy',
+  );
+  // A failed health check must not go on to read store settings.
+  assert.ok(!client.calls.includes('getStoreSettings'));
+});
+
+test('foreign keys disabled rejects initialization', async () => {
+  const client = makeMockClient({
+    getDatabaseHealth: async () =>
+      ({ healthy: false, schemaVersion: 2, foreignKeysEnabled: false, integrityOk: true }),
+  });
+
+  await assert.rejects(
+    () => performInitialization({ runningInsideTauri: true, client }),
+    (error) => error.code === 'database_unhealthy',
+  );
+});
+
+test('an unexpected schema version rejects initialization', async () => {
+  const client = makeMockClient({
+    getDatabaseHealth: async () =>
+      ({ healthy: true, schemaVersion: 3, foreignKeysEnabled: true, integrityOk: true }),
+    getSchemaVersion: async () => 3,
+  });
+
+  await assert.rejects(
+    () => performInitialization({ runningInsideTauri: true, client }),
+    (error) => error.code === 'database_unhealthy',
+  );
+});
+
 test('reducer: START moves idle to initializing', () => {
   const next = initReducer(initialInitState, { type: 'START' });
   assert.equal(next.status, INIT_STATUS.initializing);
