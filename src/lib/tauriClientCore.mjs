@@ -13,6 +13,7 @@ export const COMMANDS = Object.freeze({
   getDatabaseHealth: 'get_database_health',
   getSchemaVersion: 'get_schema_version',
   getStoreSettings: 'get_store_settings',
+  updateStoreSettings: 'update_store_settings',
 });
 
 /** Initialization state-machine statuses. */
@@ -137,6 +138,17 @@ export const initReducer = (state, action) => {
       return { status: INIT_STATUS.initializing, data: null, error: null };
     case 'READY':
       return { status: INIT_STATUS.ready, data: action.data, error: null };
+    case 'SET_STORE_SETTINGS':
+      // Refresh the confirmed store settings in place after a successful save,
+      // without disturbing the rest of the initialization data or status. A
+      // no-op if initialization data has not been established yet.
+      if (!state.data) {
+        return state;
+      }
+      return {
+        ...state,
+        data: { ...state.data, storeSettings: action.settings },
+      };
     case 'BROWSER_PREVIEW':
       return { status: INIT_STATUS.browserPreview, data: action.data, error: null };
     case 'FAILED':

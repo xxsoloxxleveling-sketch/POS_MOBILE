@@ -46,6 +46,18 @@ export interface StoreSettings {
   updatedAt: string;
 }
 
+/** Editable store-settings fields sent to the backend `update_store_settings`. */
+export interface UpdateStoreSettingsRequest {
+  storeName: string;
+  currencyCode: string;
+  locale: string;
+  timezone: string;
+  taxEnabled: boolean;
+  defaultTaxRateBasisPoints: number;
+  dailySalesTargetMinor: number;
+  receiptFooter: string | null;
+}
+
 /** Stable, frontend-safe error surfaced to the UI. */
 export interface ClientError {
   code: string;
@@ -73,6 +85,7 @@ export interface TauriClient {
   getDatabaseHealth: () => Promise<DatabaseHealth>;
   getSchemaVersion: () => Promise<number>;
   getStoreSettings: () => Promise<StoreSettings>;
+  updateStoreSettings: (request: UpdateStoreSettingsRequest) => Promise<StoreSettings>;
 }
 
 /** True only when running inside the Tauri desktop runtime. */
@@ -103,10 +116,14 @@ const traceFailure = (step: string, error: unknown): void => {
  * before it can reach the UI. This is the single place invoke rejections are
  * sanitized. In development the exact failing command is traced to the console.
  */
-async function call<T>(command: string, mapper: (payload: unknown) => T): Promise<T> {
+async function call<T>(
+  command: string,
+  mapper: (payload: unknown) => T,
+  args?: Record<string, unknown>,
+): Promise<T> {
   traceStart(command);
   try {
-    const payload = await invoke<unknown>(command);
+    const payload = await invoke<unknown>(command, args);
     traceSuccess(command);
     return mapper(payload);
   } catch (error) {
@@ -125,6 +142,10 @@ export const tauriClient: TauriClient = {
   getSchemaVersion: () => call(COMMANDS.getSchemaVersion, (payload) => normalizeSchemaVersion(payload)),
   getStoreSettings: () =>
     call(COMMANDS.getStoreSettings, (payload) => normalizeStoreSettings(payload) as StoreSettings),
+  updateStoreSettings: (request) =>
+    call(COMMANDS.updateStoreSettings, (payload) => normalizeStoreSettings(payload) as StoreSettings, {
+      request,
+    }),
 };
 
 /**

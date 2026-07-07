@@ -10,6 +10,7 @@
     "allow-initialize-database",
     "allow-get-database-health",
     "allow-get-schema-version",
-    "allow-get-store-settings"
+    "allow-get-store-settings",
+    "allow-update-store-settings"
   ]
 }

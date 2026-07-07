@@ -35,6 +35,8 @@ export interface AppInitContextValue {
   data: AppInitData | null;
   error: ClientError | null;
   retry: () => void;
+  /** Replace the confirmed store settings after a successful save. */
+  applyStoreSettings: (settings: StoreSettings) => void;
 }
 
 const AppInitContext = createContext<AppInitContextValue | null>(null);
@@ -87,6 +89,10 @@ export function AppInitProvider({ children }: { children: ReactNode }) {
     void runInitialization();
   }, [runInitialization]);
 
+  const applyStoreSettings = useCallback((settings: StoreSettings) => {
+    dispatch({ type: 'SET_STORE_SETTINGS', settings });
+  }, []);
+
   const value: AppInitContextValue = {
     status: state.status as InitStatus,
     databaseStatus: databaseStatusFromInit(state.status) as DatabaseStatus,
@@ -96,6 +102,7 @@ export function AppInitProvider({ children }: { children: ReactNode }) {
     retry: () => {
       void runInitialization();
     },
+    applyStoreSettings,
   };
 
   return <AppInitContext.Provider value={value}>{children}</AppInitContext.Provider>;
