@@ -4,7 +4,11 @@ import path from 'path';
 import { defineConfig } from 'vite';
 
 export default defineConfig(() => {
+  const tauriDevHost = process.env.TAURI_DEV_HOST;
+  const hmrDisabled = process.env.DISABLE_HMR === 'true';
+
   return {
+    clearScreen: false,
     plugins: [react(), tailwindcss()],
     resolve: {
       alias: {
@@ -12,8 +16,23 @@ export default defineConfig(() => {
       },
     },
     server: {
-      hmr: process.env.DISABLE_HMR !== 'true',
-      watch: process.env.DISABLE_HMR === 'true' ? null : {},
+      host: tauriDevHost || '0.0.0.0',
+      port: 3000,
+      strictPort: true,
+      hmr: hmrDisabled
+        ? false
+        : tauriDevHost
+          ? {
+              protocol: 'ws',
+              host: tauriDevHost,
+              port: 3001,
+            }
+          : true,
+      watch: hmrDisabled ? null : { ignored: ['**/src-tauri/**'] },
+    },
+    envPrefix: ['VITE_', 'TAURI_ENV_*'],
+    build: {
+      target: process.env.TAURI_ENV_PLATFORM === 'windows' ? 'chrome105' : 'safari13',
     },
   };
 });

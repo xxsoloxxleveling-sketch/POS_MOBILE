@@ -30,6 +30,10 @@ Tauri commands should be narrow, typed operations such as `create_purchase_recei
 
 Do not expose unrestricted arbitrary SQL to React. Commands should accept DTOs, validate them, execute domain logic, and return typed DTOs or structured errors.
 
+Phase 1A establishes the Tauri v2 desktop boundary only. The current backend command surface is limited to `get_application_info`, which returns safe application metadata for frontend runtime checks. It does not expose shell, filesystem, SQL, inventory, checkout, repair, customer-credit, expense, report, backup, restore, or sync behavior.
+
+The frontend uses a typed Tauri bridge that detects the desktop runtime before invoking commands. Browser-only Vite mode remains supported and returns a safe local fallback instead of calling Tauri APIs.
+
 ## SQLite Source of Truth
 
 SQLite stores inventory, sales, purchases, repairs, customers, suppliers, credit ledger, expenses, settings, audit logs, and migrations. All app state that affects money, stock, or reports must be persisted before it is considered complete.
@@ -69,16 +73,23 @@ Recommended Tauri/Rust structure when introduced:
 
 ```text
 src-tauri/
-  migrations/
   src/
     commands/
-    db/
-    domain/
-    dto/
-    errors/
-    repositories/
-    services/
+    error.rs
+    lib.rs
+    main.rs
+    state.rs
 ```
+
+Database, migration, domain, repository, and service modules are reserved for later phases and should be added only when their implementation batch starts.
+
+## Desktop Development
+
+Tauri development requires Node.js, npm, the Rust stable toolchain, and the Tauri v2 Windows desktop prerequisites, including Microsoft Edge WebView2 and Visual Studio Build Tools with the Desktop development workload.
+
+Use `npm run dev` for the browser-only Vite workflow. Use `npm run tauri:dev` to launch the Tauri desktop shell against the existing Vite dev server at `http://localhost:3000`. Use `npm run build` for the frontend bundle and `npm run tauri:build` for the Windows desktop build.
+
+The Tauri configuration points to the existing Vite output directory (`../dist`) and ignores `src-tauri` in Vite watch so Rust changes do not cause unnecessary frontend reload loops.
 
 ## Routing Architecture
 
