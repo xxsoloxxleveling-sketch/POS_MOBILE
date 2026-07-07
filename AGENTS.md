@@ -1,26 +1,27 @@
-# Mobile Spare Parts POS — Agent Instructions
+# Mobile Spare Parts POS - Agent Instructions
 
-## Project purpose
+## Project Purpose
 
-This is an offline-first desktop POS, inventory, repair, customer-credit, purchasing, expense, and reporting application for a mobile spare-parts shop.
+This repository is for an offline-first desktop POS, inventory, repair, customer-credit, purchasing, expense, and reporting application for a mobile spare-parts and accessories shop.
 
-The target architecture is React, TypeScript, Vite, Tauri v2, Rust, and SQLite.
+Target architecture: React, TypeScript, Vite, Tauri v2, Rust backend commands, and SQLite as the local source of truth.
 
-Read docs/PRODUCT_SPEC.md and docs/ARCHITECTURE.md before changing core architecture or financial behavior.
+Before changing core architecture, database behavior, stock behavior, or financial behavior, read [docs/PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), and [docs/DATABASE_RULES.md](docs/DATABASE_RULES.md).
 
-## Working method
-* Inspect relevant files before editing them.
+## Working Method
+
+* Inspect relevant files before editing.
 * Keep each task limited to the requested implementation batch.
-* Do not start a later phase unless explicitly requested.
+* Do not start a later implementation phase unless explicitly requested.
 * Preserve existing working behavior unless the task requires changing it.
-* Do not leave active-looking controls that perform no action.
-* Do not introduce mock financial or inventory data into production paths.
-* Do not use random values for receipts, dashboards, transactions, or reports.
 * Make small, reviewable changes.
 * Do not silently ignore errors.
+* Do not leave active-looking controls that perform no action.
+* Do not introduce fake financial, inventory, customer, supplier, repair, dashboard, receipt, transaction, or report data into production paths.
+* Do not use random values for operational records, receipts, dashboards, transactions, reports, stock quantities, prices, or payment totals.
 * State assumptions in the completion report.
 
-## Required checks
+## Required Checks
 
 After frontend changes, run:
 
@@ -39,33 +40,37 @@ cargo test
 npm run tauri:build
 ```
 
-If a command is unavailable because its script has not been created yet, add the appropriate script when it is part of the current task. Otherwise report it honestly.
+If a command is unavailable because its script has not been created yet, add the script only when it is part of the current task. Otherwise report the missing command honestly.
 
-## Financial safety
+## Financial Safety
+
 * Store money as integer minor units, never floating-point values.
-* Historical sale and repair lines must retain cost and price snapshots.
+* Historical sale, purchase, return, repair, and credit lines must retain cost and price snapshots.
 * Collection of customer credit is not new revenue.
-* Completed financial transactions must be reversed, voided, or refunded rather than silently edited.
-* Financial totals must be calculated consistently and tested.
+* Completed financial transactions must be reversed, voided, refunded, or adjusted through auditable records rather than silently edited.
+* Financial totals must be calculated consistently in backend/domain logic and covered by tests.
 * React components must not be authoritative calculators of financial records.
 
-## Inventory safety
+## Inventory Safety
+
 * React components must never directly change stock quantities.
 * Every stock change must create an auditable stock movement.
 * Purchases, sales, returns, repair consumption, reversals, and adjustments must be transactional.
 * Re-read inventory at checkout before committing a sale.
 * Do not allow partial completion of a stock or financial transaction.
 
-## Database rules
-* Use versioned, forward-only migrations.
+## Database Rules
+
+* Use versioned, forward-only SQLite migrations.
 * Never modify an already-released migration.
-* Enable SQLite foreign-key enforcement.
+* Enable SQLite foreign-key enforcement for every connection.
 * Use foreign keys, unique constraints, checks, and appropriate indexes.
-* Test migrations against a new temporary database.
+* Test migrations against a new temporary database and upgrade paths when relevant.
 * Business-critical writes must be executed inside backend database transactions.
 * Do not expose unrestricted arbitrary SQL to the frontend.
 
-## Frontend rules
+## Frontend Rules
+
 * Preserve the premium dark retail-terminal identity.
 * Prioritize speed, keyboard operation, legibility, and touch targets.
 * Support loading, empty, error, offline, busy, disabled, and success states.
@@ -73,34 +78,32 @@ If a command is unavailable because its script has not been created yet, add the
 * Maintain visible focus styles and accessible names.
 * Respect reduced-motion preferences.
 * Avoid unnecessary glow, blur, and large animated page transitions.
-* Target 1280×720 desktop use and common tablet widths.
+* Target 1280x720 desktop counters and common tablet widths.
 
-## Testing expectations
+## Testing Expectations
 
-Add or update tests for changed behavior.
+Add or update tests for changed behavior. Important workflows include:
 
-Important workflows include:
+* Purchase receipt and weighted-average cost.
+* Sale completion and rollback.
+* Split payment.
+* Credit sale and partial repayment.
+* Customer and supplier returns.
+* Repair-part consumption and reversal.
+* Expense creation.
+* Recurring-expense idempotency.
+* Backup and restore validation.
 
-* Purchase receipt and weighted cost
-* Sale completion and rollback
-* Split payment
-* Credit sale and partial repayment
-* Customer and supplier returns
-* Repair-part consumption and reversal
-* Expense creation
-* Recurring-expense idempotency
-* Backup and restore validation
-
-## Completion report
+## Completion Report
 
 End each implementation task with:
 
-* Work completed
-* Files changed
-* Database migrations created
-* Dependencies added or removed
-* Commands executed
-* Lint, test, and build results
-* Remaining placeholders
-* Known defects
-* Recommended next task
+* Work completed.
+* Files changed.
+* Database migrations created.
+* Dependencies added or removed.
+* Commands executed.
+* Lint, test, and build results.
+* Remaining placeholders.
+* Known defects.
+* Recommended next task.
