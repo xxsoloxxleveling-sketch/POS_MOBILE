@@ -109,7 +109,7 @@ mod tests {
     #[tokio::test]
     async fn migrates_to_latest_schema_version() {
         let (_dir, db) = fresh_db().await;
-        assert_eq!(db.schema_version().await.expect("version"), 1);
+        assert_eq!(db.schema_version().await.expect("version"), 2);
     }
 
     #[tokio::test]
@@ -167,7 +167,7 @@ mod tests {
     async fn migrate_is_idempotent() {
         let (_dir, db) = fresh_db().await;
         db.migrate().await.expect("second migrate is a no-op");
-        assert_eq!(db.schema_version().await.expect("version"), 1);
+        assert_eq!(db.schema_version().await.expect("version"), 2);
     }
 
     #[tokio::test]
@@ -261,8 +261,402 @@ mod tests {
         let (_dir, db) = fresh_db().await;
         let health = db.health().await.expect("health");
         assert!(health.healthy);
-        assert_eq!(health.schema_version, 1);
+        assert_eq!(health.schema_version, 2);
         assert!(health.foreign_keys_enabled);
         assert!(health.integrity_ok);
+    }
+
+    // ---- Phase 1B-2 foundation inventory schema ----
+
+    /// Insert a brand and return its id.
+    async fn insert_brand(db: &Database, name: &str, normalized: &str) -> i64 {
+        sqlx::query_scalar(
+            "INSERT INTO brands (name, normalized_name, created_at, updated_at) \
+             VALUES (?, ?, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z') RETURNING id",
+        )
+        .bind(name)
+        .bind(normalized)
+        .fetch_one(db.pool())
+        .await
+        .expect("insert brand")
+    }
+
+    /// Insert a category and return its id.
+    async fn insert_category(db: &Database, name: &str, normalized: &str) -> i64 {
+        sqlx::query_scalar(
+            "INSERT INTO categories (name, normalized_name, created_at, updated_at) \
+             VALUES (?, ?, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z') RETURNING id",
+        )
+        .bind(name)
+        .bind(normalized)
+        .fetch_one(db.pool())
+        .await
+        .expect("insert category")
+    }
+
+    /// Insert a minimal valid item and return its id.
+    async fn insert_item(db: &Database, sku: &str, category_id: i64) -> i64 {
+        sqlx::query_scalar(
+            "INSERT INTO items (sku, name, normalized_name, category_id, created_at, updated_at) \
+             VALUES (?, ?, ?, ?, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z') RETURNING id",
+        )
+        .bind(sku)
+        .bind("Item")
+        .bind("item")
+        .bind(category_id)
+        .fetch_one(db.pool())
+        .await
+        .expect("insert item")
+    }
+
+    #[tokio::test]
+    async fn schema_version_reports_two() {
+        let (_dir, db) = fresh_db().await;
+        assert_eq!(db.schema_version().await.expect("version"), 2);
+    }
+
+    #[tokio::test]
+    async fn foundation_tables_exist() {
+        let (_dir, db) = fresh_db().await;
+        for table in [
+            "device_models",
+            "part_types",
+            "suppliers",
+            "customers",
+            "items",
+            "item_compatibility",
+            "stock_movements",
+            "audit_log",
+            "backup_history",
+        ] {
+            let found: Option<String> = sqlx::query_scalar(
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
+            )
+            .bind(table)
+            .fetch_optional(db.pool())
+            .await
+            .expect("query");
+            assert_eq!(found.as_deref(), Some(table), "missing table {table}");
+        }
+    }
+
+    #[tokio::test]
+    async fn item_sku_is_unique() {
+        let (_dir, db) = fresh_db().await;
+        let category_id = insert_category(&db, "Chargers", "chargers").await;
+        insert_item(&db, "SKU-1", category_id).await;
+        let duplicate = sqlx::query(
+            "INSERT INTO items (sku, name, normalized_name, category_id, created_at, updated_at) \
+             VALUES ('SKU-1', 'Other', 'other', ?, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+        )
+        .bind(category_id)
+        .execute(db.pool())
+        .await;
+        assert!(duplicate.is_err(), "duplicate SKU must be rejected");
+    }
+
+    #[tokio::test]
+    async fn nonempty_barcode_is_unique() {
+        let (_dir, db) = fresh_db().await;
+        let category_id = insert_category(&db, "Chargers", "chargers").await;
+        let insert = "INSERT INTO items \
+             (sku, barcode, name, normalized_name, category_id, created_at, updated_at) \
+             VALUES (?, ?, 'Item', 'item', ?, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')";
+        sqlx::query(insert)
+            .bind("SKU-1")
+            .bind("BAR-1")
+            .bind(category_id)
+            .execute(db.pool())
+            .await
+            .expect("first barcode insert");
+        let duplicate = sqlx::query(insert)
+            .bind("SKU-2")
+            .bind("BAR-1")
+            .bind(category_id)
+            .execute(db.pool())
+            .await;
+        assert!(
+            duplicate.is_err(),
+            "duplicate non-empty barcode must be rejected"
+        );
+    }
+
+    #[tokio::test]
+    async fn multiple_null_barcodes_are_allowed() {
+        let (_dir, db) = fresh_db().await;
+        let category_id = insert_category(&db, "Chargers", "chargers").await;
+        insert_item(&db, "SKU-1", category_id).await;
+        insert_item(&db, "SKU-2", category_id).await;
+        let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM items WHERE barcode IS NULL")
+            .fetch_one(db.pool())
+            .await
+            .expect("count");
+        assert_eq!(count, 2, "multiple NULL barcodes must be allowed");
+    }
+
+    #[tokio::test]
+    async fn device_model_requires_valid_brand() {
+        let (_dir, db) = fresh_db().await;
+        let brand_id = insert_brand(&db, "Samsung", "samsung").await;
+        sqlx::query(
+            "INSERT INTO device_models (brand_id, name, normalized_name, created_at, updated_at) \
+             VALUES (?, 'Galaxy A10', 'galaxy a10', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+        )
+        .bind(brand_id)
+        .execute(db.pool())
+        .await
+        .expect("valid device model");
+        let orphan = sqlx::query(
+            "INSERT INTO device_models (brand_id, name, normalized_name, created_at, updated_at) \
+             VALUES (9999, 'Orphan', 'orphan', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+        )
+        .execute(db.pool())
+        .await;
+        assert!(
+            orphan.is_err(),
+            "device model must reference an existing brand"
+        );
+    }
+
+    #[tokio::test]
+    async fn item_requires_valid_category() {
+        let (_dir, db) = fresh_db().await;
+        let orphan = sqlx::query(
+            "INSERT INTO items (sku, name, normalized_name, category_id, created_at, updated_at) \
+             VALUES ('SKU-1', 'Item', 'item', 9999, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+        )
+        .execute(db.pool())
+        .await;
+        assert!(orphan.is_err(), "item must reference an existing category");
+    }
+
+    #[tokio::test]
+    async fn referenced_brand_deletion_is_rejected() {
+        let (_dir, db) = fresh_db().await;
+        let brand_id = insert_brand(&db, "Samsung", "samsung").await;
+        sqlx::query(
+            "INSERT INTO device_models (brand_id, name, normalized_name, created_at, updated_at) \
+             VALUES (?, 'Galaxy', 'galaxy', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+        )
+        .bind(brand_id)
+        .execute(db.pool())
+        .await
+        .expect("device model");
+        let deletion = sqlx::query("DELETE FROM brands WHERE id = ?")
+            .bind(brand_id)
+            .execute(db.pool())
+            .await;
+        assert!(
+            deletion.is_err(),
+            "deleting a referenced brand must be restricted"
+        );
+    }
+
+    #[tokio::test]
+    async fn referenced_category_deletion_is_rejected() {
+        let (_dir, db) = fresh_db().await;
+        let category_id = insert_category(&db, "Chargers", "chargers").await;
+        insert_item(&db, "SKU-1", category_id).await;
+        let deletion = sqlx::query("DELETE FROM categories WHERE id = ?")
+            .bind(category_id)
+            .execute(db.pool())
+            .await;
+        assert!(
+            deletion.is_err(),
+            "deleting a referenced category must be restricted"
+        );
+    }
+
+    #[tokio::test]
+    async fn item_compatibility_pair_is_unique() {
+        let (_dir, db) = fresh_db().await;
+        let brand_id = insert_brand(&db, "Samsung", "samsung").await;
+        let category_id = insert_category(&db, "Screens", "screens").await;
+        let item_id = insert_item(&db, "SKU-1", category_id).await;
+        let device_model_id: i64 = sqlx::query_scalar(
+            "INSERT INTO device_models (brand_id, name, normalized_name, created_at, updated_at) \
+             VALUES (?, 'Galaxy', 'galaxy', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z') \
+             RETURNING id",
+        )
+        .bind(brand_id)
+        .fetch_one(db.pool())
+        .await
+        .expect("device model");
+        let insert = "INSERT INTO item_compatibility (item_id, device_model_id, created_at) \
+                      VALUES (?, ?, '2026-01-01T00:00:00Z')";
+        sqlx::query(insert)
+            .bind(item_id)
+            .bind(device_model_id)
+            .execute(db.pool())
+            .await
+            .expect("first compatibility row");
+        let duplicate = sqlx::query(insert)
+            .bind(item_id)
+            .bind(device_model_id)
+            .execute(db.pool())
+            .await;
+        assert!(
+            duplicate.is_err(),
+            "duplicate compatibility pair must be rejected"
+        );
+    }
+
+    #[tokio::test]
+    async fn negative_item_money_is_rejected() {
+        let (_dir, db) = fresh_db().await;
+        let category_id = insert_category(&db, "Chargers", "chargers").await;
+        let result = sqlx::query(
+            "INSERT INTO items \
+             (sku, name, normalized_name, category_id, sale_price_minor, created_at, updated_at) \
+             VALUES ('SKU-1', 'Item', 'item', ?, -1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+        )
+        .bind(category_id)
+        .execute(db.pool())
+        .await;
+        assert!(
+            result.is_err(),
+            "negative sale_price_minor must be rejected"
+        );
+    }
+
+    #[tokio::test]
+    async fn negative_reorder_threshold_is_rejected() {
+        let (_dir, db) = fresh_db().await;
+        let category_id = insert_category(&db, "Chargers", "chargers").await;
+        let result = sqlx::query(
+            "INSERT INTO items \
+             (sku, name, normalized_name, category_id, reorder_threshold, created_at, updated_at) \
+             VALUES ('SKU-1', 'Item', 'item', ?, -1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+        )
+        .bind(category_id)
+        .execute(db.pool())
+        .await;
+        assert!(
+            result.is_err(),
+            "negative reorder_threshold must be rejected"
+        );
+    }
+
+    #[tokio::test]
+    async fn stock_movement_zero_quantity_is_rejected() {
+        let (_dir, db) = fresh_db().await;
+        let category_id = insert_category(&db, "Chargers", "chargers").await;
+        let item_id = insert_item(&db, "SKU-1", category_id).await;
+        let result = sqlx::query(
+            "INSERT INTO stock_movements (item_id, quantity_delta, movement_type, created_at) \
+             VALUES (?, 0, 'correction', '2026-01-01T00:00:00Z')",
+        )
+        .bind(item_id)
+        .execute(db.pool())
+        .await;
+        assert!(result.is_err(), "zero quantity_delta must be rejected");
+    }
+
+    #[tokio::test]
+    async fn stock_movement_invalid_type_is_rejected() {
+        let (_dir, db) = fresh_db().await;
+        let category_id = insert_category(&db, "Chargers", "chargers").await;
+        let item_id = insert_item(&db, "SKU-1", category_id).await;
+        let result = sqlx::query(
+            "INSERT INTO stock_movements (item_id, quantity_delta, movement_type, created_at) \
+             VALUES (?, 1, 'not_a_type', '2026-01-01T00:00:00Z')",
+        )
+        .bind(item_id)
+        .execute(db.pool())
+        .await;
+        assert!(result.is_err(), "invalid movement_type must be rejected");
+    }
+
+    #[tokio::test]
+    async fn stock_movement_missing_source_pair_is_rejected() {
+        let (_dir, db) = fresh_db().await;
+        let category_id = insert_category(&db, "Chargers", "chargers").await;
+        let item_id = insert_item(&db, "SKU-1", category_id).await;
+        let result = sqlx::query(
+            "INSERT INTO stock_movements \
+             (item_id, quantity_delta, movement_type, source_type, created_at) \
+             VALUES (?, 1, 'purchase_receipt', 'purchase', '2026-01-01T00:00:00Z')",
+        )
+        .bind(item_id)
+        .execute(db.pool())
+        .await;
+        assert!(
+            result.is_err(),
+            "source_type without source_id must be rejected"
+        );
+    }
+
+    #[tokio::test]
+    async fn customer_normalized_phone_is_partially_unique() {
+        let (_dir, db) = fresh_db().await;
+        let insert = "INSERT INTO customers (name, normalized_phone, created_at, updated_at) \
+                      VALUES (?, ?, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')";
+        sqlx::query(insert)
+            .bind("Ali")
+            .bind("03001234567")
+            .execute(db.pool())
+            .await
+            .expect("first customer");
+        let duplicate = sqlx::query(insert)
+            .bind("Ali Two")
+            .bind("03001234567")
+            .execute(db.pool())
+            .await;
+        assert!(
+            duplicate.is_err(),
+            "duplicate normalized_phone must be rejected"
+        );
+    }
+
+    #[tokio::test]
+    async fn customer_multiple_null_phones_are_allowed() {
+        let (_dir, db) = fresh_db().await;
+        let insert = "INSERT INTO customers (name, created_at, updated_at) \
+                      VALUES (?, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')";
+        sqlx::query(insert)
+            .bind("Ali")
+            .execute(db.pool())
+            .await
+            .expect("first customer");
+        sqlx::query(insert)
+            .bind("Bilal")
+            .execute(db.pool())
+            .await
+            .expect("second customer without phone");
+        let count: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM customers WHERE normalized_phone IS NULL")
+                .fetch_one(db.pool())
+                .await
+                .expect("count");
+        assert_eq!(
+            count, 2,
+            "multiple NULL normalized_phone values must be allowed"
+        );
+    }
+
+    #[tokio::test]
+    async fn negative_credit_limit_is_rejected() {
+        let (_dir, db) = fresh_db().await;
+        let result = sqlx::query(
+            "INSERT INTO customers (name, credit_limit_minor, created_at, updated_at) \
+             VALUES ('Ali', -1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+        )
+        .execute(db.pool())
+        .await;
+        assert!(
+            result.is_err(),
+            "negative credit_limit_minor must be rejected"
+        );
+    }
+
+    #[tokio::test]
+    async fn backup_history_status_is_constrained() {
+        let (_dir, db) = fresh_db().await;
+        let result = sqlx::query(
+            "INSERT INTO backup_history (status, started_at) VALUES ('bogus', '2026-01-01T00:00:00Z')",
+        )
+        .execute(db.pool())
+        .await;
+        assert!(result.is_err(), "invalid backup status must be rejected");
     }
 }
