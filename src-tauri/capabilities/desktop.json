@@ -9,6 +9,7 @@
     "allow-get-application-info",
     "allow-initialize-database",
     "allow-get-database-health",
-    "allow-get-schema-version"
+    "allow-get-schema-version",
+    "allow-get-store-settings"
   ]
 }

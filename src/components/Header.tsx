@@ -1,6 +1,7 @@
 import { Clock, Command, Menu, Search } from 'lucide-react';
 import { useMemo } from 'react';
-import { Badge, IconButton } from './ui';
+import { IconButton } from './ui';
+import { DatabaseStatusBadge } from './DatabaseStatusBadge';
 
 interface HeaderProps {
   title: string;
@@ -54,9 +55,9 @@ export function Header({ title, breadcrumbs }: HeaderProps) {
       </div>
 
       <div className="flex items-center justify-end gap-3">
-        <Badge tone="warning" className="hidden sm:inline-flex">
-          Local data not connected
-        </Badge>
+        <div className="hidden sm:inline-flex">
+          <DatabaseStatusBadge />
+        </div>
         <div className="hidden items-center gap-2 text-sm text-pos-muted md:flex">
           <Clock size={16} aria-hidden="true" />
           <span>{timestamp}</span>

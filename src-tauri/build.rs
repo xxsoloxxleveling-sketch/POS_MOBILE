@@ -5,6 +5,8 @@ fn main() {
             "initialize_database",
             "get_database_health",
             "get_schema_version",
+            "get_store_settings",
+            "update_store_settings",
         ]),
     ))
     .expect("failed to build Tauri application manifest");

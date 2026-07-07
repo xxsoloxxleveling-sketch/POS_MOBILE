@@ -58,28 +58,46 @@ impl Database {
             .max_connections(5)
             .connect_with(options)
             .await
-            .map_err(|_| DatabaseError::Connection)?;
+            .map_err(|error| {
+                dev_log(format_args!("pool connect failed: {error}"));
+                DatabaseError::Connection
+            })?;
 
         Ok(Self { pool })
     }
 
     /// Apply all pending migrations. Idempotent: a no-op when already current.
     pub async fn migrate(&self) -> Result<(), DatabaseError> {
-        MIGRATOR
-            .run(&self.pool)
-            .await
-            .map_err(|_| DatabaseError::Migration)
+        MIGRATOR.run(&self.pool).await.map_err(|error| {
+            dev_log(format_args!("migration failed: {error}"));
+            DatabaseError::Migration
+        })
     }
 }
 
+/// Development-only stderr diagnostics. Compiled out of release builds and never
+/// returned to the frontend, so no path or SQL detail can leak to the UI.
+#[cfg(debug_assertions)]
+pub(crate) fn dev_log(args: std::fmt::Arguments<'_>) {
+    eprintln!("[db] {args}");
+}
+
+#[cfg(not(debug_assertions))]
+pub(crate) fn dev_log(_args: std::fmt::Arguments<'_>) {}
+
 /// Resolve `<app_data_dir>/pos.db`, creating the directory if needed.
 fn resolve_database_path(app: &AppHandle) -> Result<PathBuf, DatabaseError> {
-    let dir = app
-        .path()
-        .app_data_dir()
-        .map_err(|_| DatabaseError::Connection)?;
-    std::fs::create_dir_all(&dir).map_err(|_| DatabaseError::Connection)?;
-    Ok(dir.join(DATABASE_FILE_NAME))
+    let dir = app.path().app_data_dir().map_err(|error| {
+        dev_log(format_args!("app_data_dir resolution failed: {error}"));
+        DatabaseError::Connection
+    })?;
+    std::fs::create_dir_all(&dir).map_err(|error| {
+        dev_log(format_args!("create app-data dir failed: {error}"));
+        DatabaseError::Connection
+    })?;
+    let path = dir.join(DATABASE_FILE_NAME);
+    dev_log(format_args!("database path: {}", path.display()));
+    Ok(path)
 }
 
 /// Internal database failure categories.

@@ -195,10 +195,22 @@
           "markdownDescription": "Enables the get_schema_version command without any pre-configured scope."
         },
         {
+          "description": "Enables the get_store_settings command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-store-settings",
+          "markdownDescription": "Enables the get_store_settings command without any pre-configured scope."
+        },
+        {
           "description": "Enables the initialize_database command without any pre-configured scope.",
           "type": "string",
           "const": "allow-initialize-database",
           "markdownDescription": "Enables the initialize_database command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the update_store_settings command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-update-store-settings",
+          "markdownDescription": "Enables the update_store_settings command without any pre-configured scope."
         },
         {
           "description": "Denies the get_application_info command without any pre-configured scope.",
@@ -219,10 +231,22 @@
           "markdownDescription": "Denies the get_schema_version command without any pre-configured scope."
         },
         {
+          "description": "Denies the get_store_settings command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-store-settings",
+          "markdownDescription": "Denies the get_store_settings command without any pre-configured scope."
+        },
+        {
           "description": "Denies the initialize_database command without any pre-configured scope.",
           "type": "string",
           "const": "deny-initialize-database",
           "markdownDescription": "Denies the initialize_database command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the update_store_settings command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-update-store-settings",
+          "markdownDescription": "Denies the update_store_settings command without any pre-configured scope."
         },
         {
           "description": "Default core plugins set.\n#### This default permission set includes:\n\n- `core:path:default`\n- `core:event:default`\n- `core:window:default`\n- `core:webview:default`\n- `core:app:default`\n- `core:image:default`\n- `core:resources:default`\n- `core:menu:default`\n- `core:tray:default`",

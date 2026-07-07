@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-get-store-settings"
+description = "Enables the get_store_settings command without any pre-configured scope."
+commands.allow = ["get_store_settings"]
+
+[[permission]]
+identifier = "deny-get-store-settings"
+description = "Denies the get_store_settings command without any pre-configured scope."
+commands.deny = ["get_store_settings"]

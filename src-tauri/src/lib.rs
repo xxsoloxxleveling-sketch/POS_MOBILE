@@ -22,6 +22,7 @@ pub fn run() {
                 Ok::<Database, crate::error::AppError>(database)
             })?;
             app.manage(database);
+            crate::db::dev_log(format_args!("database initialized and state registered"));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

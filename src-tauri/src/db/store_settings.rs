@@ -119,7 +119,10 @@ impl Database {
         let settings = sqlx::query_as::<_, StoreSettings>(SELECT_STORE_SETTINGS)
             .fetch_optional(self.pool())
             .await
-            .map_err(|_| AppError::internal())?;
+            .map_err(|error| {
+                super::dev_log(format_args!("get_store_settings query failed: {error}"));
+                AppError::internal()
+            })?;
         settings.ok_or_else(AppError::not_found)
     }
 
