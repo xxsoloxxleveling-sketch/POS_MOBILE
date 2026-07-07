@@ -4,5 +4,11 @@
   "description": "Least-privilege capability for the main POS desktop window.",
   "windows": ["main"],
   "platforms": ["windows"],
-  "permissions": ["core:default", "allow-get-application-info"]
+  "permissions": [
+    "core:default",
+    "allow-get-application-info",
+    "allow-initialize-database",
+    "allow-get-database-health",
+    "allow-get-schema-version"
+  ]
 }

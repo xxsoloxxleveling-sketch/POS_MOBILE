@@ -1,7 +1,11 @@
 use serde::Serialize;
 
+use crate::db::DatabaseError;
+
 pub type AppResult<T> = Result<T, AppError>;
 
+/// Frontend-safe error. Carries only a stable code and a generic message so
+/// that database detail (paths, SQL, row data) never leaks to the UI.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppError {
@@ -16,4 +20,50 @@ impl AppError {
             message: "The application could not complete the request.",
         }
     }
+
+    pub fn database_connection() -> Self {
+        Self {
+            code: "database_connection_error",
+            message: "The database is unavailable.",
+        }
+    }
+
+    pub fn migration() -> Self {
+        Self {
+            code: "migration_error",
+            message: "The database could not be prepared.",
+        }
+    }
+
+    pub fn initialization() -> Self {
+        Self {
+            code: "initialization_error",
+            message: "The database could not be initialized.",
+        }
+    }
+
+    pub fn validation() -> Self {
+        Self {
+            code: "validation_error",
+            message: "The request was not valid.",
+        }
+    }
 }
+
+impl From<DatabaseError> for AppError {
+    fn from(error: DatabaseError) -> Self {
+        match error {
+            DatabaseError::Connection => Self::database_connection(),
+            DatabaseError::Migration => Self::migration(),
+            DatabaseError::Query => Self::internal(),
+        }
+    }
+}
+
+impl std::fmt::Display for AppError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}: {}", self.code, self.message)
+    }
+}
+
+impl std::error::Error for AppError {}

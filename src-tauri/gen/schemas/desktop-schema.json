@@ -183,10 +183,46 @@
           "markdownDescription": "Enables the get_application_info command without any pre-configured scope."
         },
         {
+          "description": "Enables the get_database_health command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-database-health",
+          "markdownDescription": "Enables the get_database_health command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_schema_version command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-schema-version",
+          "markdownDescription": "Enables the get_schema_version command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the initialize_database command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-initialize-database",
+          "markdownDescription": "Enables the initialize_database command without any pre-configured scope."
+        },
+        {
           "description": "Denies the get_application_info command without any pre-configured scope.",
           "type": "string",
           "const": "deny-get-application-info",
           "markdownDescription": "Denies the get_application_info command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_database_health command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-database-health",
+          "markdownDescription": "Denies the get_database_health command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_schema_version command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-schema-version",
+          "markdownDescription": "Denies the get_schema_version command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the initialize_database command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-initialize-database",
+          "markdownDescription": "Denies the initialize_database command without any pre-configured scope."
         },
         {
           "description": "Default core plugins set.\n#### This default permission set includes:\n\n- `core:path:default`\n- `core:event:default`\n- `core:window:default`\n- `core:webview:default`\n- `core:app:default`\n- `core:image:default`\n- `core:resources:default`\n- `core:menu:default`\n- `core:tray:default`",

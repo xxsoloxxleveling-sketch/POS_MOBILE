@@ -1,1 +1,1 @@
-{"desktop":{"identifier":"desktop","description":"Least-privilege capability for the main POS desktop window.","local":true,"windows":["main"],"permissions":["core:default","allow-get-application-info"],"platforms":["windows"]}}
+{"desktop":{"identifier":"desktop","description":"Least-privilege capability for the main POS desktop window.","local":true,"windows":["main"],"permissions":["core:default","allow-get-application-info","allow-initialize-database","allow-get-database-health","allow-get-schema-version"],"platforms":["windows"]}}
