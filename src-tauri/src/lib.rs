@@ -28,7 +28,9 @@ pub fn run() {
             commands::application::get_application_info,
             commands::database::initialize_database,
             commands::database::get_database_health,
-            commands::database::get_schema_version
+            commands::database::get_schema_version,
+            commands::store_settings::get_store_settings,
+            commands::store_settings::update_store_settings
         ])
         .run(tauri::generate_context!())
         .expect("error while running Mobile Spare Parts POS");

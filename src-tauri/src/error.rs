@@ -48,6 +48,13 @@ impl AppError {
             message: "The request was not valid.",
         }
     }
+
+    pub fn not_found() -> Self {
+        Self {
+            code: "not_found",
+            message: "The requested record was not found.",
+        }
+    }
 }
 
 impl From<DatabaseError> for AppError {
