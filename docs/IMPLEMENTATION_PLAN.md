@@ -1,6 +1,6 @@
 # Implementation Plan
 
-## Phase 0 - Frontend Stabilization
+## Phase 0 - Frontend Stabilization (Complete)
 
 Goals:
 
@@ -36,11 +36,15 @@ Dependencies:
 
 * None.
 
-## Phase 1 - Tauri, Rust, SQLite, and Settings Foundation
+## Phase 1 - Tauri, Rust, SQLite, and Settings Foundation (Complete)
 
 Goals:
 
 * Introduce Tauri v2, Rust command boundary, SQLite initialization, migrations, database health checks, and basic settings storage.
+
+Status:
+
+* Complete as of release candidate `0.1.0-rc.1`. Schema head is version 2 (`0001_initial.sql`, `0002_foundation_inventory.sql`, both forward-only and released). The backend owns startup migration, foreign-key enforcement at connect time, a health command reporting schema version / foreign keys / integrity, and typed store-settings read/write with authoritative Rust-side validation. The frontend surface is the six typed commands listed in `docs/WORK_STATUS.md`.
 
 Main tasks:
 

@@ -45,7 +45,7 @@ export default function App() {
               {APP_ROUTES.some((route) => route.path === path) || path === '/' ? (
                 <Page />
               ) : (
-                <ErrorState title="Screen not found" message="The route does not exist in the Phase 0 shell." />
+                <ErrorState title="Screen not found" message="The route does not exist in this application." />
               )}
             </Suspense>
           </RouteErrorBoundary>

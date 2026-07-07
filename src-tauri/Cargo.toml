@@ -1,6 +1,6 @@
 [package]
 name = "mobile-spare-parts-pos"
-version = "0.0.0"
+version = "0.1.0-rc.1"
 description = "Mobile Spare Parts POS desktop application"
 authors = ["Mobile Spare Parts POS"]
 license = ""
