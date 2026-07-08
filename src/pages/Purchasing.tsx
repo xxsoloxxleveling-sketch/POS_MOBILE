@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, FilePlus2, Info, PackageCheck, Plus, Trash2, XCircle } from 'lucide-react';
 import { useAppInit } from '../app/AppInitProvider';
 import { Badge, Button, ConfirmDialog, EmptyState, ErrorState, Input, Select, Toast } from '../components/ui';
+import { Field } from '../components/inventory/Field';
+import { QuickCreateReferenceDialog } from '../components/inventory/QuickCreateReferenceDialog';
 import { useReferenceOptions } from '../components/inventory/useReferenceOptions';
 import { inventoryClient, type ItemListRow } from '../lib/inventoryClient';
 import { INIT_STATUS } from '../lib/tauriClientCore.mjs';
@@ -17,6 +19,14 @@ import {
   validatePurchaseDate,
   validatePurchaseForm,
 } from '../lib/purchasingClientCore.mjs';
+import {
+  EMPTY_PURCHASE_ITEM_MESSAGE,
+  applyCreatedSupplierToPurchaseForm,
+  buildPurchaseSupplierOptions,
+  isCreateSupplierSelection,
+  purchaseItemPlaceholder,
+  supplierPlaceholder,
+} from '../lib/purchasingDraftCore.mjs';
 import { purchasingClient, type PurchaseDetail, type PurchaseStatus, type PurchaseSummary } from '../lib/purchasingClient';
 import type { ClientError } from '../lib/tauriClient';
 
@@ -62,6 +72,7 @@ export function Purchasing() {
   const { status, data } = useAppInit();
   const canPersist = status === INIT_STATUS.ready;
   const isPreview = status === INIT_STATUS.browserPreview;
+  const canOpenDraft = canPersist || isPreview;
   const currencyCode = data?.storeSettings?.currencyCode ?? '';
   const references = useReferenceOptions(canPersist);
 
@@ -92,6 +103,7 @@ export function Purchasing() {
   const [busyAction, setBusyAction] = useState<'receive' | 'cancel' | null>(null);
   const [confirmReceive, setConfirmReceive] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [createSupplierOpen, setCreateSupplierOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const loadSeq = useRef(0);
   const saveInFlight = useRef(false);
@@ -251,6 +263,18 @@ export function Purchasing() {
     }
   };
 
+  const handleSupplierCreated = (record: { id: number; name: string }) => {
+    references.addReference('suppliers', record);
+    references.reload();
+    setForm((current) => applyCreatedSupplierToPurchaseForm(current, record));
+    setFormErrors((current) => {
+      const next = { ...current };
+      delete next.supplierId;
+      return next;
+    });
+    setCreateSupplierOpen(false);
+  };
+
   const formPreview = validatePurchaseForm(form);
   const previewLines = formPreview.valid ? formPreview.request.lines : [];
   const previewTotal = purchaseTotalMinor(previewLines) ?? 0;
@@ -263,7 +287,7 @@ export function Purchasing() {
           <h2 className="mt-2 text-2xl font-semibold text-pos-text">Purchasing</h2>
           <p className="mt-1 text-sm text-pos-muted">Supplier purchase drafts, receiving, and audited stock intake.</p>
         </div>
-        <Button variant="primary" icon={<FilePlus2 size={18} />} disabled={!canPersist || saving} onClick={startNew}>
+        <Button variant="primary" icon={<FilePlus2 size={18} />} disabled={!canOpenDraft || saving} onClick={startNew}>
           New purchase
         </Button>
       </header>
@@ -376,6 +400,7 @@ export function Purchasing() {
               itemOptions={itemOptions}
               currencyCode={currencyCode}
               previewTotal={previewTotal}
+              onCreateSupplier={() => setCreateSupplierOpen(true)}
               onChange={setForm}
               onCancel={() => {
                 setEditing(false);
@@ -397,7 +422,7 @@ export function Purchasing() {
             <EmptyState
               title="Select or create a purchase"
               description="Draft purchases can be edited until they are received. Received purchases are locked to preserve stock history."
-              action={<Button icon={<Plus size={18} />} disabled={!canPersist} onClick={startNew}>New purchase</Button>}
+              action={<Button icon={<Plus size={18} />} disabled={!canOpenDraft} onClick={startNew}>New purchase</Button>}
             />
           )}
         </section>
@@ -419,6 +444,19 @@ export function Purchasing() {
         onConfirm={cancel}
         onClose={() => setConfirmCancel(false)}
       />
+      <QuickCreateReferenceDialog
+        open={createSupplierOpen}
+        kind="suppliers"
+        canPersist={canPersist}
+        brandOptions={references.brands}
+        onClose={() => setCreateSupplierOpen(false)}
+        onReferenceCreated={(kind, record) => {
+          if (kind === 'suppliers') {
+            references.addReference('suppliers', record);
+          }
+        }}
+        onCreated={handleSupplierCreated}
+      />
       {toast && <Toast tone="success" title={toast} />}
     </div>
   );
@@ -433,6 +471,7 @@ function DraftEditor({
   itemOptions,
   currencyCode,
   previewTotal,
+  onCreateSupplier,
   onChange,
   onCancel,
   onSave,
@@ -445,15 +484,28 @@ function DraftEditor({
   itemOptions: { value: string; label: string }[];
   currencyCode: string;
   previewTotal: number;
+  onCreateSupplier: () => void;
   onChange: (form: PurchaseForm) => void;
   onCancel: () => void;
   onSave: () => void;
 }) {
   const setField = (field: keyof PurchaseForm, value: string) => onChange({ ...form, [field]: value });
+  const selectSupplier = (value: string) => {
+    if (isCreateSupplierSelection(value)) {
+      onCreateSupplier();
+      return;
+    }
+    setField('supplierId', value);
+  };
   const updateLine = (index: number, patch: Partial<LineForm>) =>
     onChange({ ...form, lines: form.lines.map((line, i) => (i === index ? { ...line, ...patch } : line)) });
   const removeLine = (index: number) => onChange({ ...form, lines: form.lines.filter((_, i) => i !== index) });
   const lineErrors = Array.isArray(errors.lineErrors) ? errors.lineErrors : [];
+  const supplierError = typeof errors.supplierId === 'string' ? errors.supplierId : undefined;
+  const supplierErrorId = supplierError ? 'purchase-supplier-error' : undefined;
+  const supplierSelectOptions = buildPurchaseSupplierOptions(supplierOptions);
+  const itemEmpty = itemOptions.length === 0;
+  const itemSelectDisabled = !canPersist || itemEmpty;
 
   return (
     <div className="flex h-full flex-col gap-4">
@@ -465,7 +517,36 @@ function DraftEditor({
         <Badge tone="accent">{formatMinorUnits(previewTotal, currencyCode)}</Badge>
       </div>
       <div className="grid gap-3 md:grid-cols-2">
-        <Select label="Supplier" value={form.supplierId} placeholder="Select supplier" options={supplierOptions} disabled={!canPersist} onChange={(e) => setField('supplierId', e.target.value)} />
+        <Field error={supplierError} errorId={supplierErrorId}>
+          <div className="flex flex-col gap-2">
+            <Select
+              label="Supplier"
+              name="purchaseSupplierId"
+              value={form.supplierId}
+              placeholder={supplierPlaceholder(supplierOptions)}
+              options={supplierSelectOptions}
+              disabled={!canPersist}
+              onChange={(e) => selectSupplier(e.target.value)}
+              aria-invalid={Boolean(supplierError)}
+              aria-describedby={supplierErrorId}
+            />
+            <Button
+              variant="secondary"
+              type="button"
+              icon={<Plus size={16} />}
+              disabled={!canPersist}
+              onClick={onCreateSupplier}
+              className="w-fit"
+            >
+              Create supplier
+            </Button>
+            {!canPersist && (
+              <p className="text-xs text-pos-muted" role="note">
+                Suppliers can only be saved in the desktop application.
+              </p>
+            )}
+          </div>
+        </Field>
         <Input label="Purchase date" type="date" value={form.purchaseDate} disabled={!canPersist} onChange={(e) => setField('purchaseDate', e.target.value)} />
         <Input label="Invoice/reference" value={form.invoiceReference} disabled={!canPersist} onChange={(e) => setField('invoiceReference', e.target.value)} />
         <Input label="Notes" value={form.notes} disabled={!canPersist} onChange={(e) => setField('notes', e.target.value)} />
@@ -492,7 +573,15 @@ function DraftEditor({
               return (
                 <tr key={index}>
                   <td className="px-3 py-2">
-                    <Select aria-label={`Line ${index + 1} item`} value={line.itemId} placeholder="Select item" options={itemOptions} disabled={!canPersist} onChange={(e) => updateLine(index, { itemId: e.target.value })} />
+                    <Select
+                      aria-label={`Line ${index + 1} item`}
+                      value={line.itemId}
+                      placeholder={purchaseItemPlaceholder(itemOptions)}
+                      options={itemOptions}
+                      disabled={itemSelectDisabled}
+                      onChange={(e) => updateLine(index, { itemId: e.target.value })}
+                    />
+                    {itemEmpty && canPersist && <p className="mt-1 text-xs text-pos-muted">{EMPTY_PURCHASE_ITEM_MESSAGE}</p>}
                     {rowError?.itemId && <p className="mt-1 text-xs text-pos-danger">{rowError.itemId}</p>}
                   </td>
                   <td className="px-3 py-2"><Input aria-label={`Line ${index + 1} quantity`} value={line.quantity} disabled={!canPersist} onChange={(e) => updateLine(index, { quantity: e.target.value })} /></td>
