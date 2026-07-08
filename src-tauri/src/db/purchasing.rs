@@ -7,7 +7,7 @@
 //! stock and weighted-average cost, inserts stock movements, and then marks the
 //! purchase received.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, QueryBuilder, Sqlite};
@@ -95,9 +95,13 @@ struct PurchaseSummaryRow {
     pub updated_at: String,
     pub received_at: Option<String>,
     pub cancelled_at: Option<String>,
-    pub line_count: i64,
-    pub total_quantity: i64,
-    pub total_minor: i64,
+}
+
+#[derive(Debug, FromRow)]
+struct PurchaseSummaryLine {
+    purchase_id: i64,
+    quantity: i64,
+    unit_cost_minor: i64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -367,26 +371,44 @@ fn weighted_average_half_up(
     i64::try_from(rounded).map_err(|_| AppError::validation())
 }
 
-fn purchase_summary_from_row(row: PurchaseSummaryRow) -> PurchaseSummary {
-    PurchaseSummary {
-        row: PurchaseRow {
-            id: row.id,
-            supplier_id: row.supplier_id,
-            supplier_name: row.supplier_name,
-            status: row.status,
-            invoice_reference: row.invoice_reference,
-            normalized_reference: row.normalized_reference,
-            purchase_date: row.purchase_date,
-            notes: row.notes,
-            created_at: row.created_at,
-            updated_at: row.updated_at,
-            received_at: row.received_at,
-            cancelled_at: row.cancelled_at,
-        },
-        line_count: row.line_count,
-        total_quantity: row.total_quantity,
-        total_minor: row.total_minor,
+fn purchase_row_from_summary_row(row: PurchaseSummaryRow) -> PurchaseRow {
+    PurchaseRow {
+        id: row.id,
+        supplier_id: row.supplier_id,
+        supplier_name: row.supplier_name,
+        status: row.status,
+        invoice_reference: row.invoice_reference,
+        normalized_reference: row.normalized_reference,
+        purchase_date: row.purchase_date,
+        notes: row.notes,
+        created_at: row.created_at,
+        updated_at: row.updated_at,
+        received_at: row.received_at,
+        cancelled_at: row.cancelled_at,
     }
+}
+
+fn purchase_summary_from_parts(
+    row: PurchaseRow,
+    lines: &[PurchaseSummaryLine],
+) -> AppResult<PurchaseSummary> {
+    let mut total_quantity = 0_i64;
+    let mut total_minor = 0_i64;
+    for line in lines {
+        total_quantity = total_quantity
+            .checked_add(line.quantity)
+            .ok_or_else(AppError::validation)?;
+        let line_total = checked_line_total(line.quantity, line.unit_cost_minor)?;
+        total_minor = total_minor
+            .checked_add(line_total)
+            .ok_or_else(AppError::validation)?;
+    }
+    Ok(PurchaseSummary {
+        row,
+        line_count: i64::try_from(lines.len()).map_err(|_| AppError::validation())?,
+        total_quantity,
+        total_minor,
+    })
 }
 
 fn purchase_detail_from_parts(
@@ -625,24 +647,25 @@ impl Database {
             .begin()
             .await
             .map_err(|_| AppError::internal())?;
-        let status: Option<String> =
-            sqlx::query_scalar("SELECT status FROM purchases WHERE id = ?")
-                .bind(id)
-                .fetch_optional(&mut *tx)
-                .await
-                .map_err(|e| map_read_error("purchases", e))?;
-        match status.as_deref() {
-            Some("draft") => {}
-            Some(_) => return Err(AppError::invalid_state()),
-            None => return Err(AppError::not_found()),
-        }
-        sqlx::query(&format!(
-            "UPDATE purchases SET status = 'cancelled', cancelled_at = {NOW}, updated_at = {NOW} WHERE id = ?",
+        let result = sqlx::query(&format!(
+            "UPDATE purchases SET status = 'cancelled', cancelled_at = {NOW}, updated_at = {NOW} \
+             WHERE id = ? AND status = 'draft'",
         ))
         .bind(id)
         .execute(&mut *tx)
         .await
         .map_err(|e| map_write_error("purchases", e))?;
+        if result.rows_affected() != 1 {
+            let exists: Option<i64> = sqlx::query_scalar("SELECT 1 FROM purchases WHERE id = ?")
+                .bind(id)
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(|e| map_read_error("purchases", e))?;
+            return match exists {
+                Some(_) => Err(AppError::invalid_state()),
+                None => Err(AppError::not_found()),
+            };
+        }
         tx.commit().await.map_err(|_| AppError::internal())?;
         self.get_purchase(id).await
     }
@@ -653,16 +676,31 @@ impl Database {
             .begin()
             .await
             .map_err(|_| AppError::internal())?;
-        let purchase: Option<(String, i64)> =
-            sqlx::query_as("SELECT status, supplier_id FROM purchases WHERE id = ?")
+        let result = sqlx::query(&format!(
+            "UPDATE purchases SET status = 'received', received_at = {NOW}, updated_at = {NOW} \
+             WHERE id = ? AND status = 'draft'",
+        ))
+        .bind(id)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| map_write_error("purchases", e))?;
+        if result.rows_affected() != 1 {
+            let exists: Option<i64> = sqlx::query_scalar("SELECT 1 FROM purchases WHERE id = ?")
                 .bind(id)
                 .fetch_optional(&mut *tx)
                 .await
                 .map_err(|e| map_read_error("purchases", e))?;
-        let (status, supplier_id) = purchase.ok_or_else(AppError::not_found)?;
-        if status != "draft" {
-            return Err(AppError::invalid_state());
+            return match exists {
+                Some(_) => Err(AppError::invalid_state()),
+                None => Err(AppError::not_found()),
+            };
         }
+
+        let supplier_id: i64 = sqlx::query_scalar("SELECT supplier_id FROM purchases WHERE id = ?")
+            .bind(id)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(|e| map_read_error("purchases", e))?;
         require_active_supplier(&mut *tx, supplier_id).await?;
 
         let lines = sqlx::query_as::<_, ReceiveLine>(
@@ -727,14 +765,6 @@ impl Database {
                 .ok_or_else(AppError::validation)?;
         }
 
-        sqlx::query(&format!(
-            "UPDATE purchases SET status = 'received', received_at = {NOW}, updated_at = {NOW} WHERE id = ?",
-        ))
-        .bind(id)
-        .execute(&mut *tx)
-        .await
-        .map_err(|e| map_write_error("purchases", e))?;
-
         tx.commit().await.map_err(|_| AppError::internal())?;
         Ok(ReceivePurchaseResult {
             purchase: self.get_purchase(id).await?,
@@ -748,14 +778,11 @@ impl Database {
         let pattern = params.search_pattern();
 
         let mut list = QueryBuilder::<Sqlite>::new(format!(
-            "SELECT {PURCHASE_COLUMNS}, COUNT(pl.id) AS line_count, \
-             COALESCE(SUM(pl.quantity), 0) AS total_quantity, \
-             COALESCE(SUM(pl.quantity * pl.unit_cost_minor), 0) AS total_minor \
-             FROM purchases p JOIN suppliers s ON s.id = p.supplier_id \
-             LEFT JOIN purchase_lines pl ON pl.purchase_id = p.id",
+            "SELECT {PURCHASE_COLUMNS} \
+             FROM purchases p JOIN suppliers s ON s.id = p.supplier_id",
         ));
         push_purchase_where(&mut list, params, pattern.as_deref());
-        list.push(" GROUP BY p.id ORDER BY p.purchase_date DESC, p.id DESC LIMIT ")
+        list.push(" ORDER BY p.purchase_date DESC, p.id DESC LIMIT ")
             .push_bind(limit)
             .push(" OFFSET ")
             .push_bind(offset);
@@ -764,6 +791,7 @@ impl Database {
             .fetch_all(self.pool())
             .await
             .map_err(|e| map_read_error("purchases", e))?;
+        let purchase_ids: Vec<i64> = rows.iter().map(|row| row.id).collect();
 
         let mut count = QueryBuilder::<Sqlite>::new(
             "SELECT COUNT(*) FROM purchases p JOIN suppliers s ON s.id = p.supplier_id",
@@ -775,8 +803,46 @@ impl Database {
             .await
             .map_err(|e| map_read_error("purchases", e))?;
 
+        if purchase_ids.is_empty() {
+            return Ok(PurchasePage {
+                items: Vec::new(),
+                total,
+                limit,
+                offset,
+            });
+        }
+
+        let mut line_query = QueryBuilder::<Sqlite>::new(
+            "SELECT purchase_id, quantity, unit_cost_minor FROM purchase_lines WHERE purchase_id IN (",
+        );
+        let mut separated = line_query.separated(", ");
+        for purchase_id in &purchase_ids {
+            separated.push_bind(purchase_id);
+        }
+        separated.push_unseparated(") ORDER BY purchase_id, line_number ASC");
+        let summary_lines = line_query
+            .build_query_as::<PurchaseSummaryLine>()
+            .fetch_all(self.pool())
+            .await
+            .map_err(|e| map_read_error("purchase_lines", e))?;
+        let mut lines_by_purchase: HashMap<i64, Vec<PurchaseSummaryLine>> = HashMap::new();
+        for line in summary_lines {
+            lines_by_purchase
+                .entry(line.purchase_id)
+                .or_default()
+                .push(line);
+        }
+
+        let mut items = Vec::with_capacity(rows.len());
+        for row in rows {
+            let id = row.id;
+            let row = purchase_row_from_summary_row(row);
+            let lines = lines_by_purchase.remove(&id).unwrap_or_default();
+            items.push(purchase_summary_from_parts(row, &lines)?);
+        }
+
         Ok(PurchasePage {
-            items: rows.into_iter().map(purchase_summary_from_row).collect(),
+            items,
             total,
             limit,
             offset,
@@ -878,6 +944,56 @@ mod tests {
                 notes: None,
             }],
         }
+    }
+
+    async fn stock_state(db: &Database, item_id: i64) -> (i64, i64) {
+        sqlx::query_as("SELECT on_hand_quantity, average_cost_minor FROM items WHERE id = ?")
+            .bind(item_id)
+            .fetch_one(db.pool())
+            .await
+            .unwrap()
+    }
+
+    async fn purchase_movement_count(db: &Database, purchase_id: i64) -> i64 {
+        sqlx::query_scalar(
+            "SELECT COUNT(*) FROM stock_movements WHERE source_type = 'purchase' AND source_id = ?",
+        )
+        .bind(purchase_id)
+        .fetch_one(db.pool())
+        .await
+        .unwrap()
+    }
+
+    async fn raw_purchase_with_lines(
+        db: &Database,
+        supplier_id: i64,
+        lines: &[(i64, i64, i64)],
+    ) -> i64 {
+        let purchase_id: i64 = sqlx::query_scalar(
+            "INSERT INTO purchases \
+             (supplier_id, status, purchase_date, created_at, updated_at) \
+             VALUES (?, 'draft', '2026-07-08', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z') RETURNING id",
+        )
+        .bind(supplier_id)
+        .fetch_one(db.pool())
+        .await
+        .unwrap();
+        for (index, (item_id, quantity, unit_cost_minor)) in lines.iter().enumerate() {
+            sqlx::query(
+                "INSERT INTO purchase_lines \
+                 (purchase_id, item_id, line_number, quantity, unit_cost_minor, created_at, updated_at) \
+                 VALUES (?, ?, ?, ?, ?, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+            )
+            .bind(purchase_id)
+            .bind(item_id)
+            .bind(i64::try_from(index + 1).unwrap())
+            .bind(quantity)
+            .bind(unit_cost_minor)
+            .execute(db.pool())
+            .await
+            .unwrap();
+        }
+        purchase_id
     }
 
     #[test]
@@ -1179,6 +1295,88 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn terminal_purchase_transitions_are_conditionally_claimed() {
+        let (_dir, db) = fresh_db().await;
+        let supplier_id = seed_supplier(&db).await;
+        let item_id = seed_item(&db, "LCD", 3, 100).await;
+
+        let received = db
+            .create_purchase(&purchase(supplier_id, item_id, 2, 250))
+            .await
+            .unwrap();
+        let result = db.receive_purchase(received.row.id).await.unwrap();
+        assert_eq!(result.purchase.row.status, "received");
+        assert!(result.purchase.row.received_at.is_some());
+        assert_eq!(result.movement_count, 1);
+        assert_eq!(purchase_movement_count(&db, received.row.id).await, 1);
+        assert_eq!(
+            db.receive_purchase(received.row.id)
+                .await
+                .expect_err("received again")
+                .code,
+            "invalid_state"
+        );
+        assert_eq!(
+            db.cancel_purchase(received.row.id)
+                .await
+                .expect_err("cancel received")
+                .code,
+            "invalid_state"
+        );
+
+        let cancelled = db
+            .create_purchase(&CreatePurchaseRequest {
+                supplier_id,
+                invoice_reference: Some("Cancel Me".to_string()),
+                purchase_date: "2026-07-09".to_string(),
+                notes: None,
+                lines: vec![PurchaseLineRequest {
+                    item_id,
+                    quantity: 1,
+                    unit_cost_minor: 100,
+                    notes: None,
+                }],
+            })
+            .await
+            .unwrap();
+        let before_stock = stock_state(&db, item_id).await;
+        let cancelled_detail = db.cancel_purchase(cancelled.row.id).await.unwrap();
+        assert_eq!(cancelled_detail.row.status, "cancelled");
+        assert!(cancelled_detail.row.cancelled_at.is_some());
+        assert_eq!(stock_state(&db, item_id).await, before_stock);
+        assert_eq!(purchase_movement_count(&db, cancelled.row.id).await, 0);
+        assert_eq!(
+            db.cancel_purchase(cancelled.row.id)
+                .await
+                .expect_err("cancelled again")
+                .code,
+            "invalid_state"
+        );
+        assert_eq!(
+            db.receive_purchase(cancelled.row.id)
+                .await
+                .expect_err("receive cancelled")
+                .code,
+            "invalid_state"
+        );
+
+        assert_eq!(
+            db.receive_purchase(999_999)
+                .await
+                .expect_err("missing receive")
+                .code,
+            "not_found"
+        );
+        assert_eq!(
+            db.cancel_purchase(999_999)
+                .await
+                .expect_err("missing cancel")
+                .code,
+            "not_found"
+        );
+    }
+
+    #[tokio::test]
     async fn receive_rolls_back_when_one_line_fails() {
         let (_dir, db) = fresh_db().await;
         let supplier_id = seed_supplier(&db).await;
@@ -1205,6 +1403,11 @@ mod tests {
             ],
         };
         let created = db.create_purchase(&req).await.expect("draft");
+        let before_ok = stock_state(&db, ok_item).await;
+        let before_movement_count = purchase_movement_count(&db, created.row.id).await;
+        let before_purchase = db.get_purchase(created.row.id).await.unwrap();
+        assert_eq!(before_purchase.row.status, "draft");
+        assert!(before_purchase.row.received_at.is_none());
         sqlx::query("UPDATE items SET track_stock = 0 WHERE id = ?")
             .bind(bad_item)
             .execute(db.pool())
@@ -1217,20 +1420,199 @@ mod tests {
                 .code,
             "validation_error"
         );
-        let ok_qty: i64 = sqlx::query_scalar("SELECT on_hand_quantity FROM items WHERE id = ?")
-            .bind(ok_item)
-            .fetch_one(db.pool())
+        let after_purchase = db.get_purchase(created.row.id).await.unwrap();
+        assert_eq!(stock_state(&db, ok_item).await, before_ok);
+        assert_eq!(
+            purchase_movement_count(&db, created.row.id).await,
+            before_movement_count
+        );
+        assert_eq!(after_purchase.row.status, "draft");
+        assert!(after_purchase.row.received_at.is_none());
+        assert_eq!(
+            after_purchase.total_quantity,
+            before_purchase.total_quantity
+        );
+        assert_eq!(after_purchase.total_minor, before_purchase.total_minor);
+        assert_eq!(after_purchase.lines.len(), before_purchase.lines.len());
+        for (after, before) in after_purchase
+            .lines
+            .iter()
+            .zip(before_purchase.lines.iter())
+        {
+            assert_eq!(after.line, before.line);
+            assert_eq!(after.line_total_minor, before.line_total_minor);
+        }
+
+        sqlx::query("UPDATE items SET track_stock = 1 WHERE id = ?")
+            .bind(bad_item)
+            .execute(db.pool())
             .await
             .unwrap();
-        let movement_count: i64 = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM stock_movements WHERE source_type = 'purchase' AND source_id = ?",
-        )
-        .bind(created.row.id)
-        .fetch_one(db.pool())
-        .await
-        .unwrap();
-        assert_eq!(ok_qty, 5);
-        assert_eq!(movement_count, 0);
+        let retry = db.receive_purchase(created.row.id).await.unwrap();
+        assert_eq!(retry.purchase.row.status, "received");
+        assert_eq!(retry.movement_count, 2);
+        assert_eq!(
+            db.receive_purchase(created.row.id)
+                .await
+                .expect_err("retry once only")
+                .code,
+            "invalid_state"
+        );
+    }
+
+    #[tokio::test]
+    async fn list_totals_match_detail_with_batched_multiple_purchase_lines() {
+        let (_dir, db) = fresh_db().await;
+        let supplier_id = seed_supplier(&db).await;
+        let item_a = seed_item(&db, "A", 0, 0).await;
+        let item_b = seed_item(&db, "B", 0, 0).await;
+        let item_c = seed_item(&db, "C", 0, 0).await;
+
+        let first = db
+            .create_purchase(&CreatePurchaseRequest {
+                supplier_id,
+                invoice_reference: Some("FIRST".to_string()),
+                purchase_date: "2026-07-09".to_string(),
+                notes: None,
+                lines: vec![
+                    PurchaseLineRequest {
+                        item_id: item_a,
+                        quantity: 2,
+                        unit_cost_minor: 150,
+                        notes: None,
+                    },
+                    PurchaseLineRequest {
+                        item_id: item_b,
+                        quantity: 3,
+                        unit_cost_minor: 200,
+                        notes: None,
+                    },
+                ],
+            })
+            .await
+            .unwrap();
+        let second = db
+            .create_purchase(&CreatePurchaseRequest {
+                supplier_id,
+                invoice_reference: Some("SECOND".to_string()),
+                purchase_date: "2026-07-08".to_string(),
+                notes: None,
+                lines: vec![
+                    PurchaseLineRequest {
+                        item_id: item_b,
+                        quantity: 1,
+                        unit_cost_minor: 100,
+                        notes: None,
+                    },
+                    PurchaseLineRequest {
+                        item_id: item_c,
+                        quantity: 4,
+                        unit_cost_minor: 125,
+                        notes: None,
+                    },
+                ],
+            })
+            .await
+            .unwrap();
+
+        let page = db
+            .list_purchases(&PurchaseListParams {
+                limit: Some(10),
+                offset: Some(0),
+                ..PurchaseListParams::default()
+            })
+            .await
+            .unwrap();
+        assert_eq!(page.total, 2);
+        assert_eq!(page.items.len(), 2);
+        for summary in &page.items {
+            let detail = db.get_purchase(summary.row.id).await.unwrap();
+            assert_eq!(
+                summary.line_count,
+                i64::try_from(detail.lines.len()).unwrap()
+            );
+            assert_eq!(summary.total_quantity, detail.total_quantity);
+            assert_eq!(summary.total_minor, detail.total_minor);
+        }
+        assert_eq!(page.items[0].row.id, first.row.id);
+        assert_eq!(page.items[1].row.id, second.row.id);
+
+        let first_page = db
+            .list_purchases(&PurchaseListParams {
+                limit: Some(1),
+                offset: Some(0),
+                ..PurchaseListParams::default()
+            })
+            .await
+            .unwrap();
+        assert_eq!(first_page.total, 2);
+        assert_eq!(first_page.items.len(), 1);
+        assert_eq!(first_page.items[0].row.id, first.row.id);
+        assert_eq!(first_page.items[0].total_minor, 900);
+
+        let second_page = db
+            .list_purchases(&PurchaseListParams {
+                limit: Some(1),
+                offset: Some(1),
+                ..PurchaseListParams::default()
+            })
+            .await
+            .unwrap();
+        assert_eq!(second_page.total, 2);
+        assert_eq!(second_page.items.len(), 1);
+        assert_eq!(second_page.items[0].row.id, second.row.id);
+        assert_eq!(second_page.items[0].total_minor, 600);
+    }
+
+    #[tokio::test]
+    async fn list_purchases_returns_empty_page_without_line_query_totals() {
+        let (_dir, db) = fresh_db().await;
+        let supplier_id = seed_supplier(&db).await;
+        let item_id = seed_item(&db, "LCD", 0, 0).await;
+        db.create_purchase(&purchase(supplier_id, item_id, 1, 100))
+            .await
+            .unwrap();
+
+        let page = db
+            .list_purchases(&PurchaseListParams {
+                search: Some("does-not-exist".to_string()),
+                limit: Some(10),
+                offset: Some(0),
+                ..PurchaseListParams::default()
+            })
+            .await
+            .unwrap();
+        assert_eq!(page.total, 0);
+        assert!(page.items.is_empty());
+    }
+
+    #[tokio::test]
+    async fn list_purchase_total_multiplication_overflow_returns_safe_error() {
+        let (_dir, db) = fresh_db().await;
+        let supplier_id = seed_supplier(&db).await;
+        let item_id = seed_item(&db, "LCD", 0, 0).await;
+        raw_purchase_with_lines(&db, supplier_id, &[(item_id, i64::MAX, 2)]).await;
+
+        let error = db
+            .list_purchases(&PurchaseListParams::default())
+            .await
+            .expect_err("overflow");
+        assert_eq!(error.code, "validation_error");
+    }
+
+    #[tokio::test]
+    async fn list_purchase_total_addition_overflow_returns_safe_error() {
+        let (_dir, db) = fresh_db().await;
+        let supplier_id = seed_supplier(&db).await;
+        let item_a = seed_item(&db, "A", 0, 0).await;
+        let item_b = seed_item(&db, "B", 0, 0).await;
+        raw_purchase_with_lines(&db, supplier_id, &[(item_a, 1, i64::MAX), (item_b, 1, 1)]).await;
+
+        let error = db
+            .list_purchases(&PurchaseListParams::default())
+            .await
+            .expect_err("overflow");
+        assert_eq!(error.code, "validation_error");
     }
 
     #[tokio::test]
