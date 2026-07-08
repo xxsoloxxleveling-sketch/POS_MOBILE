@@ -50,6 +50,12 @@
     "allow-reactivate-item",
     "allow-adjust-item-stock",
     "allow-list-item-stock-movements",
-    "allow-get-inventory-summary"
+    "allow-get-inventory-summary",
+    "allow-list-purchases",
+    "allow-get-purchase",
+    "allow-create-purchase",
+    "allow-update-purchase",
+    "allow-cancel-purchase",
+    "allow-receive-purchase"
   ]
 }

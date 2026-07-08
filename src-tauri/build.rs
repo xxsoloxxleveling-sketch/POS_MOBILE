@@ -46,6 +46,12 @@ fn main() {
             "adjust_item_stock",
             "list_item_stock_movements",
             "get_inventory_summary",
+            "list_purchases",
+            "get_purchase",
+            "create_purchase",
+            "update_purchase",
+            "cancel_purchase",
+            "receive_purchase",
         ]),
     ))
     .expect("failed to build Tauri application manifest");

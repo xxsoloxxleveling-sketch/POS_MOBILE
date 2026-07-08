@@ -4,6 +4,9 @@ use serde::Serialize;
 
 use super::{Database, DatabaseError};
 
+/// Latest schema version this build expects after all embedded migrations run.
+pub const EXPECTED_SCHEMA_VERSION: i64 = 3;
+
 /// Snapshot of database health, safe to return to the frontend.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -51,7 +54,9 @@ impl Database {
         let integrity_ok = self.integrity_ok().await?;
 
         Ok(DatabaseHealth {
-            healthy: schema_version >= 1 && foreign_keys_enabled && integrity_ok,
+            healthy: schema_version == EXPECTED_SCHEMA_VERSION
+                && foreign_keys_enabled
+                && integrity_ok,
             schema_version,
             foreign_keys_enabled,
             integrity_ok,

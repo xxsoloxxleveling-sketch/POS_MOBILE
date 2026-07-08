@@ -62,6 +62,13 @@ impl AppError {
             message: "The request conflicts with an existing record.",
         }
     }
+
+    pub fn invalid_state() -> Self {
+        Self {
+            code: "invalid_state",
+            message: "The record is not in a valid state for this action.",
+        }
+    }
 }
 
 impl From<DatabaseError> for AppError {

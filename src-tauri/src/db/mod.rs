@@ -6,6 +6,7 @@
 
 pub mod health;
 pub mod items;
+pub mod purchasing;
 pub mod reference_data;
 pub mod store_settings;
 pub mod support;
@@ -16,6 +17,8 @@ use sqlx::migrate::Migrator;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous};
 use sqlx::SqlitePool;
 use tauri::{AppHandle, Manager};
+
+pub use health::EXPECTED_SCHEMA_VERSION;
 
 /// Embedded, forward-only migrations from `src-tauri/migrations`.
 static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
@@ -131,7 +134,10 @@ mod tests {
     #[tokio::test]
     async fn migrates_to_latest_schema_version() {
         let (_dir, db) = fresh_db().await;
-        assert_eq!(db.schema_version().await.expect("version"), 2);
+        assert_eq!(
+            db.schema_version().await.expect("version"),
+            EXPECTED_SCHEMA_VERSION
+        );
     }
 
     #[tokio::test]
@@ -189,7 +195,10 @@ mod tests {
     async fn migrate_is_idempotent() {
         let (_dir, db) = fresh_db().await;
         db.migrate().await.expect("second migrate is a no-op");
-        assert_eq!(db.schema_version().await.expect("version"), 2);
+        assert_eq!(
+            db.schema_version().await.expect("version"),
+            EXPECTED_SCHEMA_VERSION
+        );
     }
 
     #[tokio::test]
@@ -283,7 +292,7 @@ mod tests {
         let (_dir, db) = fresh_db().await;
         let health = db.health().await.expect("health");
         assert!(health.healthy);
-        assert_eq!(health.schema_version, 2);
+        assert_eq!(health.schema_version, EXPECTED_SCHEMA_VERSION);
         assert!(health.foreign_keys_enabled);
         assert!(health.integrity_ok);
     }
@@ -332,9 +341,12 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn schema_version_reports_two() {
+    async fn schema_version_reports_latest() {
         let (_dir, db) = fresh_db().await;
-        assert_eq!(db.schema_version().await.expect("version"), 2);
+        assert_eq!(
+            db.schema_version().await.expect("version"),
+            EXPECTED_SCHEMA_VERSION
+        );
     }
 
     #[tokio::test]
@@ -680,5 +692,125 @@ mod tests {
         .execute(db.pool())
         .await;
         assert!(result.is_err(), "invalid backup status must be rejected");
+    }
+
+    // ---- Phase 3 purchasing schema ----------------------------------------
+
+    async fn insert_supplier(db: &Database, name: &str, normalized: &str) -> i64 {
+        sqlx::query_scalar(
+            "INSERT INTO suppliers (name, normalized_name, created_at, updated_at) \
+             VALUES (?, ?, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z') RETURNING id",
+        )
+        .bind(name)
+        .bind(normalized)
+        .fetch_one(db.pool())
+        .await
+        .expect("insert supplier")
+    }
+
+    #[tokio::test]
+    async fn purchasing_tables_exist_and_schema_version_reports_three() {
+        let (_dir, db) = fresh_db().await;
+        for table in ["purchases", "purchase_lines"] {
+            let found: Option<String> = sqlx::query_scalar(
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
+            )
+            .bind(table)
+            .fetch_optional(db.pool())
+            .await
+            .expect("query");
+            assert_eq!(found.as_deref(), Some(table), "missing table {table}");
+        }
+        assert_eq!(db.schema_version().await.expect("version"), 3);
+    }
+
+    #[tokio::test]
+    async fn existing_inventory_and_suppliers_remain_intact_after_migration() {
+        let (_dir, db) = fresh_db().await;
+        let supplier_id = insert_supplier(&db, "Parts Hub", "parts hub").await;
+        let category_id = insert_category(&db, "Screens", "screens").await;
+        let item_id = insert_item(&db, "LCD-1", category_id).await;
+
+        let supplier_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM suppliers WHERE id = ?")
+            .bind(supplier_id)
+            .fetch_one(db.pool())
+            .await
+            .expect("supplier count");
+        let item_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM items WHERE id = ?")
+            .bind(item_id)
+            .fetch_one(db.pool())
+            .await
+            .expect("item count");
+        assert_eq!(supplier_count, 1);
+        assert_eq!(item_count, 1);
+        assert!(db.foreign_keys_enabled().await.expect("foreign keys"));
+    }
+
+    #[tokio::test]
+    async fn purchase_constraints_reject_duplicates_and_invalid_state_timestamps() {
+        let (_dir, db) = fresh_db().await;
+        let supplier_id = insert_supplier(&db, "Parts Hub", "parts hub").await;
+        let category_id = insert_category(&db, "Screens", "screens").await;
+        let item_id = insert_item(&db, "LCD-1", category_id).await;
+
+        let purchase_id: i64 = sqlx::query_scalar(
+            "INSERT INTO purchases \
+             (supplier_id, status, invoice_reference, normalized_reference, purchase_date, created_at, updated_at) \
+             VALUES (?, 'draft', 'INV 1', 'inv 1', '2026-07-08', \
+             '2026-07-08T00:00:00Z', '2026-07-08T00:00:00Z') RETURNING id",
+        )
+        .bind(supplier_id)
+        .fetch_one(db.pool())
+        .await
+        .expect("purchase");
+
+        let duplicate_ref = sqlx::query(
+            "INSERT INTO purchases \
+             (supplier_id, status, invoice_reference, normalized_reference, purchase_date, created_at, updated_at) \
+             VALUES (?, 'draft', 'INV 1', 'inv 1', '2026-07-09', \
+             '2026-07-08T00:00:00Z', '2026-07-08T00:00:00Z')",
+        )
+        .bind(supplier_id)
+        .execute(db.pool())
+        .await;
+        assert!(
+            duplicate_ref.is_err(),
+            "duplicate supplier reference rejected"
+        );
+
+        sqlx::query(
+            "INSERT INTO purchase_lines \
+             (purchase_id, item_id, line_number, quantity, unit_cost_minor, created_at, updated_at) \
+             VALUES (?, ?, 1, 2, 1000, '2026-07-08T00:00:00Z', '2026-07-08T00:00:00Z')",
+        )
+        .bind(purchase_id)
+        .bind(item_id)
+        .execute(db.pool())
+        .await
+        .expect("line");
+
+        let duplicate_item = sqlx::query(
+            "INSERT INTO purchase_lines \
+             (purchase_id, item_id, line_number, quantity, unit_cost_minor, created_at, updated_at) \
+             VALUES (?, ?, 2, 1, 1000, '2026-07-08T00:00:00Z', '2026-07-08T00:00:00Z')",
+        )
+        .bind(purchase_id)
+        .bind(item_id)
+        .execute(db.pool())
+        .await;
+        assert!(duplicate_item.is_err(), "duplicate purchase item rejected");
+
+        let invalid_received = sqlx::query(
+            "INSERT INTO purchases \
+             (supplier_id, status, purchase_date, created_at, updated_at) \
+             VALUES (?, 'received', '2026-07-08', '2026-07-08T00:00:00Z', '2026-07-08T00:00:00Z')",
+        )
+        .bind(supplier_id)
+        .execute(db.pool())
+        .await;
+        assert!(
+            invalid_received.is_err(),
+            "received purchases require received_at"
+        );
     }
 }

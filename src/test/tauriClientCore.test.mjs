@@ -10,6 +10,7 @@ import {
   normalizeDatabaseHealth,
   normalizeSchemaVersion,
   normalizeStoreSettings,
+  EXPECTED_SCHEMA_VERSION,
   toClientError,
 } from '../lib/tauriClientCore.mjs';
 
@@ -62,11 +63,11 @@ test('database-health payloads map to typed safe values', () => {
   assert.deepEqual(
     normalizeDatabaseHealth({
       healthy: true,
-      schemaVersion: 2,
+      schemaVersion: 3,
       foreignKeysEnabled: true,
       integrityOk: true,
     }),
-    { healthy: true, schemaVersion: 2, foreignKeysEnabled: true, integrityOk: true },
+    { healthy: true, schemaVersion: 3, foreignKeysEnabled: true, integrityOk: true },
   );
   assert.deepEqual(normalizeDatabaseHealth(undefined), {
     healthy: false,
@@ -77,7 +78,8 @@ test('database-health payloads map to typed safe values', () => {
 });
 
 test('schema version normalizes to a finite integer', () => {
-  assert.equal(normalizeSchemaVersion(2), 2);
+  assert.equal(EXPECTED_SCHEMA_VERSION, 3);
+  assert.equal(normalizeSchemaVersion(3), 3);
   assert.equal(normalizeSchemaVersion(undefined), 0);
   assert.equal(normalizeSchemaVersion('nope'), 0);
 });

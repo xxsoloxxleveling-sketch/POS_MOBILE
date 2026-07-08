@@ -177,7 +177,7 @@ export const databaseStatusFromInit = (status) => {
 };
 
 /** Schema version the frontend is built against. Startup rejects any mismatch. */
-export const EXPECTED_SCHEMA_VERSION = 2;
+export const EXPECTED_SCHEMA_VERSION = 3;
 
 /**
  * Run the ordered initialization sequence.

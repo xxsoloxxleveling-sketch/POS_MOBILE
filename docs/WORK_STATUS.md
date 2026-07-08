@@ -16,9 +16,11 @@ record, not a plan — see `docs/IMPLEMENTATION_PLAN.md` for the full roadmap.
 | 1A | Tauri v2 desktop wrapper + typed application-info command | Complete |
 | 1B | Rust-owned SQLite engine, forward-only migrations, foundation schema | Complete |
 | 1C | Store-settings backend + typed frontend boundary, initialization gate, release review | Complete |
-| 2+ | Inventory, purchasing, POS, repairs, credit, reports, backup | Not started |
+| 2 | Inventory backend/frontend, audited manual stock movement, reference data | Complete |
+| 3 | Purchasing drafts, receiving, weighted-average cost, purchase history/detail | In progress |
+| 4+ | POS, repairs, credit, reports, expenses, backup | Not started |
 
-## Backend command surface (six commands)
+## Backend command surface
 
 The frontend reaches the backend only through these narrow, typed commands. They
 stay aligned across `src-tauri/src/lib.rs` (`generate_handler!`),
@@ -32,9 +34,13 @@ capability: `core:default` plus one `allow-*` per command).
 4. `get_schema_version`
 5. `get_store_settings`
 6. `update_store_settings`
+7. Reference-data commands for brands, categories, part types, device models, and suppliers.
+8. Inventory commands for item CRUD, archive/reactivation, manual stock adjustment, movement history, and inventory summary.
+9. Purchasing commands: `list_purchases`, `get_purchase`, `create_purchase`, `update_purchase`, `cancel_purchase`, and `receive_purchase`.
 
-No arbitrary-SQL, shell, filesystem, HTTP, dialog, inventory-mutation, or
-database reset/delete command is exposed.
+No arbitrary-SQL, shell, filesystem, HTTP, dialog, checkout, repair,
+customer-credit, expense, report, backup/restore, sync, or database reset/delete
+command is exposed.
 
 ## Database
 
@@ -47,7 +53,9 @@ database reset/delete command is exposed.
   - `0002_foundation_inventory.sql` — device models, part types, suppliers,
     customers, items, item compatibility, stock movements, audit log, backup
     history.
-- Schema head: version 2.
+  - `0003_purchasing.sql` — purchase headers and lines with supplier invoice
+    uniqueness and duplicate item protection.
+- Schema head: version 3.
 - Money: integer minor units with non-negative CHECKs; tax rates in basis
   points; timestamps ISO-8601 UTC.
 

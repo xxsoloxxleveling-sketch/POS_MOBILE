@@ -5,6 +5,7 @@ import {
   FileText,
   LayoutDashboard,
   Package,
+  PackageCheck,
   Settings,
   ShoppingCart,
   Wrench,
@@ -15,6 +16,7 @@ import { getRouteMetaByPath, routeManifest } from './routeManifest';
 const Dashboard = lazy(() => import('../pages/Dashboard').then((module) => ({ default: module.Dashboard })));
 const POS = lazy(() => import('../pages/POS').then((module) => ({ default: module.POS })));
 const Inventory = lazy(() => import('../pages/Inventory').then((module) => ({ default: module.Inventory })));
+const Purchasing = lazy(() => import('../pages/Purchasing').then((module) => ({ default: module.Purchasing })));
 const Repairs = lazy(() => import('../pages/Repairs').then((module) => ({ default: module.Repairs })));
 const Udhaar = lazy(() => import('../pages/Udhaar').then((module) => ({ default: module.Udhaar })));
 const Reports = lazy(() => import('../pages/Reports').then((module) => ({ default: module.Reports })));
@@ -24,6 +26,7 @@ const icons: Record<string, LucideIcon> = {
   dashboard: LayoutDashboard,
   pos: ShoppingCart,
   inventory: Package,
+  purchasing: PackageCheck,
   repairs: Wrench,
   udhaar: CreditCard,
   reports: FileText,
@@ -34,6 +37,7 @@ const elements: Record<string, LazyExoticComponent<ComponentType>> = {
   dashboard: Dashboard,
   pos: POS,
   inventory: Inventory,
+  purchasing: Purchasing,
   repairs: Repairs,
   udhaar: Udhaar,
   reports: Reports,

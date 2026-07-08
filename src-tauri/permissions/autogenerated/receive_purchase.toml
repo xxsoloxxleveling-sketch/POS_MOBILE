@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-receive-purchase"
+description = "Enables the receive_purchase command without any pre-configured scope."
+commands.allow = ["receive_purchase"]
+
+[[permission]]
+identifier = "deny-receive-purchase"
+description = "Denies the receive_purchase command without any pre-configured scope."
+commands.deny = ["receive_purchase"]

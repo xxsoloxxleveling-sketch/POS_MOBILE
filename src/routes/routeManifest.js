@@ -21,6 +21,13 @@ export const routeManifest = [
     breadcrumb: ['POS', 'Inventory'],
   },
   {
+    id: 'purchasing',
+    path: '/purchasing',
+    label: 'Purchasing',
+    title: 'Purchasing',
+    breadcrumb: ['POS', 'Purchasing'],
+  },
+  {
     id: 'repairs',
     path: '/repairs',
     label: 'Repairs',

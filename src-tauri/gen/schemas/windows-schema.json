@@ -189,6 +189,12 @@
           "markdownDescription": "Enables the archive_item command without any pre-configured scope."
         },
         {
+          "description": "Enables the cancel_purchase command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-cancel-purchase",
+          "markdownDescription": "Enables the cancel_purchase command without any pre-configured scope."
+        },
+        {
           "description": "Enables the create_brand command without any pre-configured scope.",
           "type": "string",
           "const": "allow-create-brand",
@@ -217,6 +223,12 @@
           "type": "string",
           "const": "allow-create-part-type",
           "markdownDescription": "Enables the create_part_type command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the create_purchase command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-create-purchase",
+          "markdownDescription": "Enables the create_purchase command without any pre-configured scope."
         },
         {
           "description": "Enables the create_supplier command without any pre-configured scope.",
@@ -303,6 +315,12 @@
           "markdownDescription": "Enables the get_part_type command without any pre-configured scope."
         },
         {
+          "description": "Enables the get_purchase command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-purchase",
+          "markdownDescription": "Enables the get_purchase command without any pre-configured scope."
+        },
+        {
           "description": "Enables the get_schema_version command without any pre-configured scope.",
           "type": "string",
           "const": "allow-get-schema-version",
@@ -363,6 +381,12 @@
           "markdownDescription": "Enables the list_part_types command without any pre-configured scope."
         },
         {
+          "description": "Enables the list_purchases command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-list-purchases",
+          "markdownDescription": "Enables the list_purchases command without any pre-configured scope."
+        },
+        {
           "description": "Enables the list_suppliers command without any pre-configured scope.",
           "type": "string",
           "const": "allow-list-suppliers",
@@ -405,6 +429,12 @@
           "markdownDescription": "Enables the reactivate_supplier command without any pre-configured scope."
         },
         {
+          "description": "Enables the receive_purchase command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-receive-purchase",
+          "markdownDescription": "Enables the receive_purchase command without any pre-configured scope."
+        },
+        {
           "description": "Enables the update_brand command without any pre-configured scope.",
           "type": "string",
           "const": "allow-update-brand",
@@ -435,6 +465,12 @@
           "markdownDescription": "Enables the update_part_type command without any pre-configured scope."
         },
         {
+          "description": "Enables the update_purchase command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-update-purchase",
+          "markdownDescription": "Enables the update_purchase command without any pre-configured scope."
+        },
+        {
           "description": "Enables the update_store_settings command without any pre-configured scope.",
           "type": "string",
           "const": "allow-update-store-settings",
@@ -457,6 +493,12 @@
           "type": "string",
           "const": "deny-archive-item",
           "markdownDescription": "Denies the archive_item command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the cancel_purchase command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-cancel-purchase",
+          "markdownDescription": "Denies the cancel_purchase command without any pre-configured scope."
         },
         {
           "description": "Denies the create_brand command without any pre-configured scope.",
@@ -487,6 +529,12 @@
           "type": "string",
           "const": "deny-create-part-type",
           "markdownDescription": "Denies the create_part_type command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the create_purchase command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-create-purchase",
+          "markdownDescription": "Denies the create_purchase command without any pre-configured scope."
         },
         {
           "description": "Denies the create_supplier command without any pre-configured scope.",
@@ -573,6 +621,12 @@
           "markdownDescription": "Denies the get_part_type command without any pre-configured scope."
         },
         {
+          "description": "Denies the get_purchase command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-purchase",
+          "markdownDescription": "Denies the get_purchase command without any pre-configured scope."
+        },
+        {
           "description": "Denies the get_schema_version command without any pre-configured scope.",
           "type": "string",
           "const": "deny-get-schema-version",
@@ -633,6 +687,12 @@
           "markdownDescription": "Denies the list_part_types command without any pre-configured scope."
         },
         {
+          "description": "Denies the list_purchases command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-list-purchases",
+          "markdownDescription": "Denies the list_purchases command without any pre-configured scope."
+        },
+        {
           "description": "Denies the list_suppliers command without any pre-configured scope.",
           "type": "string",
           "const": "deny-list-suppliers",
@@ -675,6 +735,12 @@
           "markdownDescription": "Denies the reactivate_supplier command without any pre-configured scope."
         },
         {
+          "description": "Denies the receive_purchase command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-receive-purchase",
+          "markdownDescription": "Denies the receive_purchase command without any pre-configured scope."
+        },
+        {
           "description": "Denies the update_brand command without any pre-configured scope.",
           "type": "string",
           "const": "deny-update-brand",
@@ -703,6 +769,12 @@
           "type": "string",
           "const": "deny-update-part-type",
           "markdownDescription": "Denies the update_part_type command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the update_purchase command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-update-purchase",
+          "markdownDescription": "Denies the update_purchase command without any pre-configured scope."
         },
         {
           "description": "Denies the update_store_settings command without any pre-configured scope.",
