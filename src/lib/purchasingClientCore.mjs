@@ -179,9 +179,102 @@ export const buildPurchaseListParams = (filters, page = {}) => {
   return params;
 };
 
-export const submitPurchase = async ({ canPersist, saving, values, mode, id, client }) => {
+export const purchaseEditorState = (status) => {
+  const isDraft = status === 'draft';
+  const isReceived = status === 'received';
+  const isCancelled = status === 'cancelled';
+  return {
+    readOnly: isReceived || isCancelled,
+    canEdit: isDraft,
+    canSave: isDraft,
+    canReceive: isDraft,
+    canCancel: isDraft,
+    statusLabel: isReceived ? 'Received' : isCancelled ? 'Cancelled' : 'Draft',
+  };
+};
+
+export const purchaseDetailActionVisibility = (status) => {
+  const isDraft = status === 'draft';
+  return {
+    showEdit: isDraft,
+    showCancel: isDraft,
+    showReceive: isDraft,
+  };
+};
+
+export const shouldAutoSelectPurchaseRow = ({ editorMode = 'view', selectedId = null, firstRowId = null } = {}) =>
+  editorMode === 'view' && selectedId == null && firstRowId != null;
+
+export const beginCreatePurchaseEditorState = () => ({
+  editorMode: 'create',
+  selectedId: null,
+  detail: null,
+  editingId: null,
+});
+
+/**
+ * @param {{ editorMode?: 'view' | 'create' | 'edit', persistedId?: number | null, persistedStatus?: string | null }} params
+ */
+export const buildPurchaseSaveIntent = ({ editorMode, persistedId = null, persistedStatus = null } = {}) => {
+  if (editorMode === 'create') {
+    return persistedId == null
+      ? { ok: true, mode: 'create', id: null }
+      : { ok: false, reason: 'stale_persisted_id' };
+  }
+  if (editorMode === 'edit') {
+    return persistedId != null && persistedStatus === 'draft'
+      ? { ok: true, mode: 'edit', id: persistedId }
+      : { ok: false, reason: 'not_draft' };
+  }
+  return { ok: false, reason: 'not_editing' };
+};
+
+/**
+ * @param {{ action?: 'receive' | 'cancel', persistedId?: number | null, persistedStatus?: string | null }} params
+ */
+export const buildPurchaseActionIntent = ({ action, persistedId = null, persistedStatus = null } = {}) => {
+  if (!['receive', 'cancel'].includes(action)) {
+    return { ok: false, reason: 'unknown_action' };
+  }
+  return persistedId != null && persistedStatus === 'draft'
+    ? { ok: true, action, id: persistedId }
+    : { ok: false, reason: 'not_draft' };
+};
+
+/**
+ * @param {{ code?: string, message?: string } | null | undefined} error
+ * @returns {{ tone: 'danger', title: string, refreshSelectedPurchase: boolean }}
+ */
+export const purchaseToastForClientError = (error) => {
+  const code = String(error?.code ?? '');
+  if (code === 'invalid_state') {
+    return {
+      tone: 'danger',
+      title: 'This purchase is no longer a draft. Refresh it before continuing.',
+      refreshSelectedPurchase: true,
+    };
+  }
+  if (code === 'conflict' || code === 'validation_error') {
+    return {
+      tone: 'danger',
+      title: String(error?.message || 'The purchase could not be saved.'),
+      refreshSelectedPurchase: false,
+    };
+  }
+  return {
+    tone: 'danger',
+    title: String(error?.message || 'The purchase action could not be completed.'),
+    refreshSelectedPurchase: false,
+  };
+};
+
+export const submitPurchase = async ({ canPersist, saving, values, mode, id, status, client }) => {
   if (!canPersist || saving) {
     return { status: 'blocked' };
+  }
+  const intent = buildPurchaseSaveIntent({ editorMode: mode === 'edit' ? 'edit' : 'create', persistedId: id ?? null, persistedStatus: status ?? null });
+  if (!intent.ok) {
+    return { status: 'blocked', reason: intent.reason };
   }
   const validation = validatePurchaseForm(values);
   if (!validation.valid) {
@@ -189,7 +282,7 @@ export const submitPurchase = async ({ canPersist, saving, values, mode, id, cli
   }
   try {
     const record =
-      mode === 'edit' ? await client.update(id, validation.request) : await client.create(validation.request);
+      intent.mode === 'edit' ? await client.update(intent.id, validation.request) : await client.create(validation.request);
     return { status: 'saved', record };
   } catch (error) {
     return { status: 'error', error };

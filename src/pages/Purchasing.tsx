@@ -11,10 +11,16 @@ import { formatMinorUnits } from '../lib/inventoryClientCore.mjs';
 import { majorToMinor, minorToMajor } from '../lib/storeSettingsFormCore.mjs';
 import {
   PURCHASE_PAGE_SIZE_OPTIONS,
+  beginCreatePurchaseEditorState,
+  buildPurchaseActionIntent,
   buildPurchaseListParams,
+  buildPurchaseSaveIntent,
   emptyPurchaseFilters,
   lineTotalMinor,
+  purchaseDetailActionVisibility,
+  purchaseToastForClientError,
   purchaseTotalMinor,
+  shouldAutoSelectPurchaseRow,
   submitPurchase,
   validatePurchaseDate,
   validatePurchaseForm,
@@ -50,6 +56,9 @@ interface PurchaseForm {
   notes: string;
   lines: LineForm[];
 }
+
+type EditorMode = 'view' | 'create' | 'edit';
+type ToastState = { tone: 'success' | 'danger'; title: string };
 
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
@@ -96,7 +105,7 @@ export function Purchasing() {
   const [detail, setDetail] = useState<PurchaseDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState(false);
-  const [editing, setEditing] = useState(false);
+  const [editorMode, setEditorMode] = useState<EditorMode>('view');
   const [form, setForm] = useState<PurchaseForm>(() => emptyForm());
   const [formErrors, setFormErrors] = useState<Record<string, unknown>>({});
   const [saving, setSaving] = useState(false);
@@ -104,10 +113,21 @@ export function Purchasing() {
   const [confirmReceive, setConfirmReceive] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [createSupplierOpen, setCreateSupplierOpen] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<ToastState | null>(null);
   const loadSeq = useRef(0);
+  const detailSeq = useRef(0);
+  const editorModeRef = useRef<EditorMode>('view');
+  const selectedIdRef = useRef<number | null>(null);
   const saveInFlight = useRef(false);
   const actionInFlight = useRef(false);
+
+  useEffect(() => {
+    editorModeRef.current = editorMode;
+  }, [editorMode]);
+
+  useEffect(() => {
+    selectedIdRef.current = selectedId;
+  }, [selectedId]);
 
   const loadItems = useCallback(() => {
     if (!canPersist) return;
@@ -128,7 +148,11 @@ export function Purchasing() {
         if (seq !== loadSeq.current) return;
         setRows(page.items);
         setTotal(page.total);
-        if (!selectedId && page.items[0]) {
+        if (shouldAutoSelectPurchaseRow({
+          editorMode: editorModeRef.current,
+          selectedId: selectedIdRef.current,
+          firstRowId: page.items[0]?.id ?? null,
+        })) {
           setSelectedId(page.items[0].id);
         }
       })
@@ -138,21 +162,36 @@ export function Purchasing() {
       .finally(() => {
         if (seq === loadSeq.current) setListLoading(false);
       });
-  }, [canPersist, filters, limit, offset, selectedId]);
+  }, [canPersist, filters, limit, offset]);
 
   const loadDetail = useCallback((id: number | null = selectedId) => {
-    if (!canPersist || !id) return;
+    if (!canPersist || !id) {
+      setDetailLoading(false);
+      return;
+    }
+    const seq = ++detailSeq.current;
     setDetailLoading(true);
     setDetailError(false);
     purchasingClient
       .get(id)
       .then((purchase) => {
+        if (seq !== detailSeq.current || editorModeRef.current !== 'view' || selectedIdRef.current !== id) return;
         setDetail(purchase);
-        if (!editing) setForm(detailToForm(purchase));
+        if (purchase.status !== 'draft') {
+          setEditorMode('view');
+          setFormErrors({});
+        }
+        setForm(detailToForm(purchase));
       })
-      .catch(() => setDetailError(true))
-      .finally(() => setDetailLoading(false));
-  }, [canPersist, editing, selectedId]);
+      .catch(() => {
+        if (seq === detailSeq.current && editorModeRef.current === 'view' && selectedIdRef.current === id) {
+          setDetailError(true);
+        }
+      })
+      .finally(() => {
+        if (seq === detailSeq.current) setDetailLoading(false);
+      });
+  }, [canPersist, selectedId]);
 
   useEffect(() => {
     loadItems();
@@ -178,16 +217,23 @@ export function Purchasing() {
   }, [detail?.lines, loadDetail, loadItems, loadList]);
 
   const startNew = () => {
-    setSelectedId(null);
-    setDetail(null);
-    setEditing(true);
+    const next = beginCreatePurchaseEditorState();
+    editorModeRef.current = next.editorMode as EditorMode;
+    selectedIdRef.current = next.selectedId;
+    detailSeq.current += 1;
+    setEditorMode(next.editorMode as EditorMode);
+    setSelectedId(next.selectedId);
+    setDetail(next.detail);
+    setDetailLoading(false);
+    setDetailError(false);
     setForm(emptyForm());
     setFormErrors({});
   };
 
   const startEdit = () => {
     if (!detail || detail.status !== 'draft') return;
-    setEditing(true);
+    editorModeRef.current = 'edit';
+    setEditorMode('edit');
     setForm(detailToForm(detail));
     setFormErrors({});
   };
@@ -195,14 +241,25 @@ export function Purchasing() {
   const saveDraft = async () => {
     if (saveInFlight.current) return;
     saveInFlight.current = true;
-    const mode = detail?.id ? 'edit' : 'create';
+    const intent = buildPurchaseSaveIntent({
+      editorMode,
+      persistedId: detail?.id ?? null,
+      persistedStatus: detail?.status ?? null,
+    });
+    if (!intent.ok) {
+      saveInFlight.current = false;
+      setToast({ tone: 'danger', title: 'This purchase is no longer a draft. Refresh it before continuing.' });
+      if (detail?.id) loadDetail(detail.id);
+      return;
+    }
     setSaving(true);
     const result = await submitPurchase({
       canPersist,
       saving,
       values: form,
-      mode,
-      id: detail?.id,
+      mode: intent.mode,
+      id: intent.id,
+      status: detail?.status ?? null,
       client: purchasingClient,
     });
     setSaving(false);
@@ -212,32 +269,49 @@ export function Purchasing() {
       return;
     }
     if (result.status === 'error') {
-      setToast((result.error as ClientError).message);
+      const nextToast = purchaseToastForClientError(result.error as ClientError);
+      setToast({ tone: nextToast.tone, title: nextToast.title });
+      if (nextToast.refreshSelectedPurchase && detail?.id) loadDetail(detail.id);
       return;
     }
     if (result.status === 'saved') {
       setFormErrors({});
-      setEditing(false);
+      editorModeRef.current = 'view';
+      selectedIdRef.current = result.record.id;
+      setEditorMode('view');
       setDetail(result.record);
       setSelectedId(result.record.id);
-      setToast('Draft saved.');
+      setToast({ tone: 'success', title: 'Draft saved.' });
       loadList();
     }
   };
 
   const receive = async () => {
     if (!detail || busyAction || actionInFlight.current) return;
+    const intent = buildPurchaseActionIntent({ action: 'receive', persistedId: detail.id, persistedStatus: detail.status });
+    if (!intent.ok) {
+      setConfirmReceive(false);
+      setToast({ tone: 'danger', title: 'This purchase is no longer a draft. Refresh it before continuing.' });
+      loadDetail(detail.id);
+      return;
+    }
     actionInFlight.current = true;
     setConfirmReceive(false);
     setBusyAction('receive');
     try {
-      const result = await purchasingClient.receive(detail.id);
+      const result = await purchasingClient.receive(intent.id);
+      editorModeRef.current = 'view';
+      selectedIdRef.current = result.purchase.id;
       setDetail(result.purchase);
-      setEditing(false);
-      setToast(`Received ${result.movementCount} stock movement${result.movementCount === 1 ? '' : 's'}.`);
-      refreshAfterReceive(detail.id);
+      setSelectedId(result.purchase.id);
+      setEditorMode('view');
+      setFormErrors({});
+      setToast({ tone: 'success', title: `Received ${result.movementCount} stock movement${result.movementCount === 1 ? '' : 's'}.` });
+      refreshAfterReceive(result.purchase.id);
     } catch (error) {
-      setToast((error as ClientError).message);
+      const nextToast = purchaseToastForClientError(error as ClientError);
+      setToast({ tone: nextToast.tone, title: nextToast.title });
+      if (nextToast.refreshSelectedPurchase) loadDetail(intent.id);
     } finally {
       setBusyAction(null);
       actionInFlight.current = false;
@@ -246,17 +320,31 @@ export function Purchasing() {
 
   const cancel = async () => {
     if (!detail || busyAction || actionInFlight.current) return;
+    const intent = buildPurchaseActionIntent({ action: 'cancel', persistedId: detail.id, persistedStatus: detail.status });
+    if (!intent.ok) {
+      setConfirmCancel(false);
+      setToast({ tone: 'danger', title: 'This purchase is no longer a draft. Refresh it before continuing.' });
+      loadDetail(detail.id);
+      return;
+    }
     actionInFlight.current = true;
     setConfirmCancel(false);
     setBusyAction('cancel');
     try {
-      const cancelled = await purchasingClient.cancel(detail.id);
+      const cancelled = await purchasingClient.cancel(intent.id);
+      editorModeRef.current = 'view';
+      selectedIdRef.current = cancelled.id;
       setDetail(cancelled);
-      setEditing(false);
-      setToast('Purchase cancelled.');
+      setSelectedId(cancelled.id);
+      setEditorMode('view');
+      setFormErrors({});
+      setToast({ tone: 'success', title: 'Purchase cancelled.' });
       loadList();
+      loadDetail(cancelled.id);
     } catch (error) {
-      setToast((error as ClientError).message);
+      const nextToast = purchaseToastForClientError(error as ClientError);
+      setToast({ tone: nextToast.tone, title: nextToast.title });
+      if (nextToast.refreshSelectedPurchase) loadDetail(intent.id);
     } finally {
       setBusyAction(null);
       actionInFlight.current = false;
@@ -352,8 +440,12 @@ export function Purchasing() {
                       key={row.id}
                       className={`cursor-pointer hover:bg-pos-panel/70 ${selectedId === row.id ? 'bg-pos-panel' : ''}`}
                       onClick={() => {
+                        editorModeRef.current = 'view';
+                        selectedIdRef.current = row.id;
                         setSelectedId(row.id);
-                        setEditing(false);
+                        setDetail(null);
+                        setEditorMode('view');
+                        setFormErrors({});
                       }}
                     >
                       <td className="px-3 py-3 text-pos-text">{row.purchaseDate}</td>
@@ -390,7 +482,7 @@ export function Purchasing() {
             <ErrorState title="Purchase unavailable" message="The selected purchase could not be loaded." onRetry={() => loadDetail()} />
           ) : detailLoading ? (
             <div className="flex min-h-64 items-center justify-center text-sm text-pos-muted">Loading purchase...</div>
-          ) : editing ? (
+          ) : editorMode === 'create' || editorMode === 'edit' ? (
             <DraftEditor
               form={form}
               errors={formErrors}
@@ -403,7 +495,8 @@ export function Purchasing() {
               onCreateSupplier={() => setCreateSupplierOpen(true)}
               onChange={setForm}
               onCancel={() => {
-                setEditing(false);
+                editorModeRef.current = 'view';
+                setEditorMode('view');
                 setFormErrors({});
                 setForm(detail ? detailToForm(detail) : emptyForm());
               }}
@@ -457,7 +550,7 @@ export function Purchasing() {
         }}
         onCreated={handleSupplierCreated}
       />
-      {toast && <Toast tone="success" title={toast} />}
+      {toast && <Toast tone={toast.tone} title={toast.title} />}
     </div>
   );
 }
@@ -623,7 +716,7 @@ function PurchaseDetailPanel({
   onReceive: () => void;
   onCancel: () => void;
 }) {
-  const isDraft = detail.status === 'draft';
+  const actions = purchaseDetailActionVisibility(detail.status);
   return (
     <div className="flex h-full flex-col gap-4">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
@@ -660,11 +753,13 @@ function PurchaseDetailPanel({
           </tbody>
         </table>
       </div>
-      <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
-        <Button variant="secondary" disabled={!isDraft || Boolean(busyAction)} onClick={onEdit}>Edit draft</Button>
-        <Button variant="danger" icon={<XCircle size={18} />} disabled={!isDraft || Boolean(busyAction)} onClick={onCancel}>{busyAction === 'cancel' ? 'Cancelling...' : 'Cancel draft'}</Button>
-        <Button variant="success" icon={<PackageCheck size={18} />} disabled={!isDraft || Boolean(busyAction)} onClick={onReceive}>{busyAction === 'receive' ? 'Receiving...' : 'Receive stock'}</Button>
-      </div>
+      {(actions.showEdit || actions.showCancel || actions.showReceive) && (
+        <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+          {actions.showEdit && <Button variant="secondary" disabled={Boolean(busyAction)} onClick={onEdit}>Edit draft</Button>}
+          {actions.showCancel && <Button variant="danger" icon={<XCircle size={18} />} disabled={Boolean(busyAction)} onClick={onCancel}>{busyAction === 'cancel' ? 'Cancelling...' : 'Cancel draft'}</Button>}
+          {actions.showReceive && <Button variant="success" icon={<PackageCheck size={18} />} disabled={Boolean(busyAction)} onClick={onReceive}>{busyAction === 'receive' ? 'Receiving...' : 'Receive stock'}</Button>}
+        </div>
+      )}
     </div>
   );
 }
