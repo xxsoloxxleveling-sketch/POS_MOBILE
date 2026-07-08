@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-create-part-type"
+description = "Enables the create_part_type command without any pre-configured scope."
+commands.allow = ["create_part_type"]
+
+[[permission]]
+identifier = "deny-create-part-type"
+description = "Denies the create_part_type command without any pre-configured scope."
+commands.deny = ["create_part_type"]

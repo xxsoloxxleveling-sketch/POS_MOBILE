@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-deactivate-brand"
+description = "Enables the deactivate_brand command without any pre-configured scope."
+commands.allow = ["deactivate_brand"]
+
+[[permission]]
+identifier = "deny-deactivate-brand"
+description = "Denies the deactivate_brand command without any pre-configured scope."
+commands.deny = ["deactivate_brand"]

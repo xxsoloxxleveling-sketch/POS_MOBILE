@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-reactivate-item"
+description = "Enables the reactivate_item command without any pre-configured scope."
+commands.allow = ["reactivate_item"]
+
+[[permission]]
+identifier = "deny-reactivate-item"
+description = "Denies the reactivate_item command without any pre-configured scope."
+commands.deny = ["reactivate_item"]

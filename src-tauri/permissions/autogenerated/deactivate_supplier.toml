@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-deactivate-supplier"
+description = "Enables the deactivate_supplier command without any pre-configured scope."
+commands.allow = ["deactivate_supplier"]
+
+[[permission]]
+identifier = "deny-deactivate-supplier"
+description = "Denies the deactivate_supplier command without any pre-configured scope."
+commands.deny = ["deactivate_supplier"]

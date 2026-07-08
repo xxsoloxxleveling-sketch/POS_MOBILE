@@ -5,7 +5,10 @@
 //! mode. Migrations are forward-only and embedded at compile time.
 
 pub mod health;
+pub mod items;
+pub mod reference_data;
 pub mod store_settings;
+pub mod support;
 
 use std::path::{Path, PathBuf};
 

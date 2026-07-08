@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-reactivate-category"
+description = "Enables the reactivate_category command without any pre-configured scope."
+commands.allow = ["reactivate_category"]
+
+[[permission]]
+identifier = "deny-reactivate-category"
+description = "Denies the reactivate_category command without any pre-configured scope."
+commands.deny = ["reactivate_category"]

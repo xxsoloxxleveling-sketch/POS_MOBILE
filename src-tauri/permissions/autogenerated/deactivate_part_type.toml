@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-deactivate-part-type"
+description = "Enables the deactivate_part_type command without any pre-configured scope."
+commands.allow = ["deactivate_part_type"]
+
+[[permission]]
+identifier = "deny-deactivate-part-type"
+description = "Denies the deactivate_part_type command without any pre-configured scope."
+commands.deny = ["deactivate_part_type"]

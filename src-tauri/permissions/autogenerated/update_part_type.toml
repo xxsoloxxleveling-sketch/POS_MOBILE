@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-update-part-type"
+description = "Enables the update_part_type command without any pre-configured scope."
+commands.allow = ["update_part_type"]
+
+[[permission]]
+identifier = "deny-update-part-type"
+description = "Denies the update_part_type command without any pre-configured scope."
+commands.deny = ["update_part_type"]

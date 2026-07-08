@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-get-part-type"
+description = "Enables the get_part_type command without any pre-configured scope."
+commands.allow = ["get_part_type"]
+
+[[permission]]
+identifier = "deny-get-part-type"
+description = "Denies the get_part_type command without any pre-configured scope."
+commands.deny = ["get_part_type"]

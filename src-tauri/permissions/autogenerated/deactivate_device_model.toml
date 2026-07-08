@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-deactivate-device-model"
+description = "Enables the deactivate_device_model command without any pre-configured scope."
+commands.allow = ["deactivate_device_model"]
+
+[[permission]]
+identifier = "deny-deactivate-device-model"
+description = "Denies the deactivate_device_model command without any pre-configured scope."
+commands.deny = ["deactivate_device_model"]

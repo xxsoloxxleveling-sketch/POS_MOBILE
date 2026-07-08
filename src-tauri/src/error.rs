@@ -55,6 +55,13 @@ impl AppError {
             message: "The requested record was not found.",
         }
     }
+
+    pub fn conflict() -> Self {
+        Self {
+            code: "conflict",
+            message: "The request conflicts with an existing record.",
+        }
+    }
 }
 
 impl From<DatabaseError> for AppError {

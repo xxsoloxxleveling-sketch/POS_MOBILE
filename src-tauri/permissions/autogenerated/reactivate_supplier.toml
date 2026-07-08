@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-reactivate-supplier"
+description = "Enables the reactivate_supplier command without any pre-configured scope."
+commands.allow = ["reactivate_supplier"]
+
+[[permission]]
+identifier = "deny-reactivate-supplier"
+description = "Denies the reactivate_supplier command without any pre-configured scope."
+commands.deny = ["reactivate_supplier"]

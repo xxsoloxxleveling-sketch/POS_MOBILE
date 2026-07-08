@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-reactivate-device-model"
+description = "Enables the reactivate_device_model command without any pre-configured scope."
+commands.allow = ["reactivate_device_model"]
+
+[[permission]]
+identifier = "deny-reactivate-device-model"
+description = "Denies the reactivate_device_model command without any pre-configured scope."
+commands.deny = ["reactivate_device_model"]

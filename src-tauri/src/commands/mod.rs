@@ -1,3 +1,5 @@
 pub mod application;
 pub mod database;
+pub mod inventory;
+pub mod reference_data;
 pub mod store_settings;

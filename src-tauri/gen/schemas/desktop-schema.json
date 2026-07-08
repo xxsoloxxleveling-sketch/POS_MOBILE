@@ -177,16 +177,130 @@
       "description": "Permission identifier",
       "oneOf": [
         {
+          "description": "Enables the adjust_item_stock command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-adjust-item-stock",
+          "markdownDescription": "Enables the adjust_item_stock command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the archive_item command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-archive-item",
+          "markdownDescription": "Enables the archive_item command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the create_brand command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-create-brand",
+          "markdownDescription": "Enables the create_brand command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the create_category command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-create-category",
+          "markdownDescription": "Enables the create_category command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the create_device_model command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-create-device-model",
+          "markdownDescription": "Enables the create_device_model command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the create_item command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-create-item",
+          "markdownDescription": "Enables the create_item command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the create_part_type command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-create-part-type",
+          "markdownDescription": "Enables the create_part_type command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the create_supplier command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-create-supplier",
+          "markdownDescription": "Enables the create_supplier command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the deactivate_brand command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-deactivate-brand",
+          "markdownDescription": "Enables the deactivate_brand command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the deactivate_category command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-deactivate-category",
+          "markdownDescription": "Enables the deactivate_category command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the deactivate_device_model command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-deactivate-device-model",
+          "markdownDescription": "Enables the deactivate_device_model command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the deactivate_part_type command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-deactivate-part-type",
+          "markdownDescription": "Enables the deactivate_part_type command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the deactivate_supplier command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-deactivate-supplier",
+          "markdownDescription": "Enables the deactivate_supplier command without any pre-configured scope."
+        },
+        {
           "description": "Enables the get_application_info command without any pre-configured scope.",
           "type": "string",
           "const": "allow-get-application-info",
           "markdownDescription": "Enables the get_application_info command without any pre-configured scope."
         },
         {
+          "description": "Enables the get_brand command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-brand",
+          "markdownDescription": "Enables the get_brand command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_category command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-category",
+          "markdownDescription": "Enables the get_category command without any pre-configured scope."
+        },
+        {
           "description": "Enables the get_database_health command without any pre-configured scope.",
           "type": "string",
           "const": "allow-get-database-health",
           "markdownDescription": "Enables the get_database_health command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_device_model command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-device-model",
+          "markdownDescription": "Enables the get_device_model command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_inventory_summary command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-inventory-summary",
+          "markdownDescription": "Enables the get_inventory_summary command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_item command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-item",
+          "markdownDescription": "Enables the get_item command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_part_type command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-part-type",
+          "markdownDescription": "Enables the get_part_type command without any pre-configured scope."
         },
         {
           "description": "Enables the get_schema_version command without any pre-configured scope.",
@@ -201,10 +315,124 @@
           "markdownDescription": "Enables the get_store_settings command without any pre-configured scope."
         },
         {
+          "description": "Enables the get_supplier command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-supplier",
+          "markdownDescription": "Enables the get_supplier command without any pre-configured scope."
+        },
+        {
           "description": "Enables the initialize_database command without any pre-configured scope.",
           "type": "string",
           "const": "allow-initialize-database",
           "markdownDescription": "Enables the initialize_database command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the list_brands command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-list-brands",
+          "markdownDescription": "Enables the list_brands command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the list_categories command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-list-categories",
+          "markdownDescription": "Enables the list_categories command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the list_device_models command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-list-device-models",
+          "markdownDescription": "Enables the list_device_models command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the list_item_stock_movements command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-list-item-stock-movements",
+          "markdownDescription": "Enables the list_item_stock_movements command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the list_items command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-list-items",
+          "markdownDescription": "Enables the list_items command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the list_part_types command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-list-part-types",
+          "markdownDescription": "Enables the list_part_types command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the list_suppliers command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-list-suppliers",
+          "markdownDescription": "Enables the list_suppliers command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the reactivate_brand command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-reactivate-brand",
+          "markdownDescription": "Enables the reactivate_brand command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the reactivate_category command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-reactivate-category",
+          "markdownDescription": "Enables the reactivate_category command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the reactivate_device_model command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-reactivate-device-model",
+          "markdownDescription": "Enables the reactivate_device_model command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the reactivate_item command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-reactivate-item",
+          "markdownDescription": "Enables the reactivate_item command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the reactivate_part_type command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-reactivate-part-type",
+          "markdownDescription": "Enables the reactivate_part_type command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the reactivate_supplier command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-reactivate-supplier",
+          "markdownDescription": "Enables the reactivate_supplier command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the update_brand command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-update-brand",
+          "markdownDescription": "Enables the update_brand command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the update_category command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-update-category",
+          "markdownDescription": "Enables the update_category command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the update_device_model command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-update-device-model",
+          "markdownDescription": "Enables the update_device_model command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the update_item command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-update-item",
+          "markdownDescription": "Enables the update_item command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the update_part_type command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-update-part-type",
+          "markdownDescription": "Enables the update_part_type command without any pre-configured scope."
         },
         {
           "description": "Enables the update_store_settings command without any pre-configured scope.",
@@ -213,16 +441,136 @@
           "markdownDescription": "Enables the update_store_settings command without any pre-configured scope."
         },
         {
+          "description": "Enables the update_supplier command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-update-supplier",
+          "markdownDescription": "Enables the update_supplier command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the adjust_item_stock command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-adjust-item-stock",
+          "markdownDescription": "Denies the adjust_item_stock command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the archive_item command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-archive-item",
+          "markdownDescription": "Denies the archive_item command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the create_brand command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-create-brand",
+          "markdownDescription": "Denies the create_brand command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the create_category command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-create-category",
+          "markdownDescription": "Denies the create_category command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the create_device_model command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-create-device-model",
+          "markdownDescription": "Denies the create_device_model command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the create_item command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-create-item",
+          "markdownDescription": "Denies the create_item command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the create_part_type command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-create-part-type",
+          "markdownDescription": "Denies the create_part_type command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the create_supplier command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-create-supplier",
+          "markdownDescription": "Denies the create_supplier command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the deactivate_brand command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-deactivate-brand",
+          "markdownDescription": "Denies the deactivate_brand command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the deactivate_category command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-deactivate-category",
+          "markdownDescription": "Denies the deactivate_category command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the deactivate_device_model command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-deactivate-device-model",
+          "markdownDescription": "Denies the deactivate_device_model command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the deactivate_part_type command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-deactivate-part-type",
+          "markdownDescription": "Denies the deactivate_part_type command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the deactivate_supplier command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-deactivate-supplier",
+          "markdownDescription": "Denies the deactivate_supplier command without any pre-configured scope."
+        },
+        {
           "description": "Denies the get_application_info command without any pre-configured scope.",
           "type": "string",
           "const": "deny-get-application-info",
           "markdownDescription": "Denies the get_application_info command without any pre-configured scope."
         },
         {
+          "description": "Denies the get_brand command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-brand",
+          "markdownDescription": "Denies the get_brand command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_category command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-category",
+          "markdownDescription": "Denies the get_category command without any pre-configured scope."
+        },
+        {
           "description": "Denies the get_database_health command without any pre-configured scope.",
           "type": "string",
           "const": "deny-get-database-health",
           "markdownDescription": "Denies the get_database_health command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_device_model command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-device-model",
+          "markdownDescription": "Denies the get_device_model command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_inventory_summary command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-inventory-summary",
+          "markdownDescription": "Denies the get_inventory_summary command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_item command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-item",
+          "markdownDescription": "Denies the get_item command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_part_type command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-part-type",
+          "markdownDescription": "Denies the get_part_type command without any pre-configured scope."
         },
         {
           "description": "Denies the get_schema_version command without any pre-configured scope.",
@@ -237,16 +585,136 @@
           "markdownDescription": "Denies the get_store_settings command without any pre-configured scope."
         },
         {
+          "description": "Denies the get_supplier command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-supplier",
+          "markdownDescription": "Denies the get_supplier command without any pre-configured scope."
+        },
+        {
           "description": "Denies the initialize_database command without any pre-configured scope.",
           "type": "string",
           "const": "deny-initialize-database",
           "markdownDescription": "Denies the initialize_database command without any pre-configured scope."
         },
         {
+          "description": "Denies the list_brands command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-list-brands",
+          "markdownDescription": "Denies the list_brands command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the list_categories command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-list-categories",
+          "markdownDescription": "Denies the list_categories command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the list_device_models command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-list-device-models",
+          "markdownDescription": "Denies the list_device_models command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the list_item_stock_movements command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-list-item-stock-movements",
+          "markdownDescription": "Denies the list_item_stock_movements command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the list_items command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-list-items",
+          "markdownDescription": "Denies the list_items command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the list_part_types command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-list-part-types",
+          "markdownDescription": "Denies the list_part_types command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the list_suppliers command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-list-suppliers",
+          "markdownDescription": "Denies the list_suppliers command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the reactivate_brand command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-reactivate-brand",
+          "markdownDescription": "Denies the reactivate_brand command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the reactivate_category command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-reactivate-category",
+          "markdownDescription": "Denies the reactivate_category command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the reactivate_device_model command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-reactivate-device-model",
+          "markdownDescription": "Denies the reactivate_device_model command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the reactivate_item command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-reactivate-item",
+          "markdownDescription": "Denies the reactivate_item command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the reactivate_part_type command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-reactivate-part-type",
+          "markdownDescription": "Denies the reactivate_part_type command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the reactivate_supplier command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-reactivate-supplier",
+          "markdownDescription": "Denies the reactivate_supplier command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the update_brand command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-update-brand",
+          "markdownDescription": "Denies the update_brand command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the update_category command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-update-category",
+          "markdownDescription": "Denies the update_category command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the update_device_model command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-update-device-model",
+          "markdownDescription": "Denies the update_device_model command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the update_item command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-update-item",
+          "markdownDescription": "Denies the update_item command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the update_part_type command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-update-part-type",
+          "markdownDescription": "Denies the update_part_type command without any pre-configured scope."
+        },
+        {
           "description": "Denies the update_store_settings command without any pre-configured scope.",
           "type": "string",
           "const": "deny-update-store-settings",
           "markdownDescription": "Denies the update_store_settings command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the update_supplier command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-update-supplier",
+          "markdownDescription": "Denies the update_supplier command without any pre-configured scope."
         },
         {
           "description": "Default core plugins set.\n#### This default permission set includes:\n\n- `core:path:default`\n- `core:event:default`\n- `core:window:default`\n- `core:webview:default`\n- `core:app:default`\n- `core:image:default`\n- `core:resources:default`\n- `core:menu:default`\n- `core:tray:default`",

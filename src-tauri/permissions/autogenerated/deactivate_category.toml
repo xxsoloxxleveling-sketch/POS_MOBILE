@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-deactivate-category"
+description = "Enables the deactivate_category command without any pre-configured scope."
+commands.allow = ["deactivate_category"]
+
+[[permission]]
+identifier = "deny-deactivate-category"
+description = "Denies the deactivate_category command without any pre-configured scope."
+commands.deny = ["deactivate_category"]

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-update-device-model"
+description = "Enables the update_device_model command without any pre-configured scope."
+commands.allow = ["update_device_model"]
+
+[[permission]]
+identifier = "deny-update-device-model"
+description = "Denies the update_device_model command without any pre-configured scope."
+commands.deny = ["update_device_model"]
