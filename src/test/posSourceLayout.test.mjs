@@ -1,0 +1,141 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+import { POS_LAYOUT, posDesktopOrderShare, posLayoutMode } from '../lib/posLayoutCore.mjs';
+
+const source = await readFile(new URL('../pages/POS.tsx', import.meta.url), 'utf8');
+
+const between = (start, end) => {
+  const startIndex = source.indexOf(start);
+  assert.notEqual(startIndex, -1, `Missing start marker: ${start}`);
+  const endIndex = source.indexOf(end, startIndex);
+  assert.notEqual(endIndex, -1, `Missing end marker: ${end}`);
+  return source.slice(startIndex, endIndex);
+};
+
+const paymentBranchMarker = "        ) : (\n          <>";
+const reviewStepSource = between("checkoutStep === 'review' ? (", paymentBranchMarker);
+const paymentStepSource = between(paymentBranchMarker, "<Drawer");
+
+test('POS uses a protected balanced desktop layout and moves held sales to a drawer', () => {
+  assert.equal(POS_LAYOUT.desktopBreakpointPx, 1280);
+  assert.equal(POS_LAYOUT.orderMinWidthPx, 420);
+  assert.equal(POS_LAYOUT.desktopGridClass, 'xl:grid-cols-[minmax(0,1.1fr)_minmax(420px,0.9fr)]');
+  assert.ok(posDesktopOrderShare() >= 0.45);
+  assert.ok(posDesktopOrderShare() <= 0.48);
+  assert.equal(posLayoutMode(1920), 'balanced-two-column');
+  assert.equal(posLayoutMode(1600), 'balanced-two-column');
+  assert.equal(posLayoutMode(1366), 'balanced-two-column');
+  assert.equal(posLayoutMode(1280), 'balanced-two-column');
+  assert.equal(posLayoutMode(1024), 'stacked');
+  assert.match(source, /<Drawer\s+open=\{heldDrawerOpen\}/);
+  assert.doesNotMatch(source, /lg:grid-cols-\[minmax\(0,1fr\)_300px\]/);
+  assert.doesNotMatch(source, /minmax\(420px,0\.58fr\)/);
+});
+
+test('POS defaults to Review step and exposes an accessible two-step indicator', () => {
+  assert.match(source, /type CheckoutStep = 'review' \| 'payment'/);
+  assert.match(source, /useState<CheckoutStep>\('review'\)/);
+  assert.match(source, /aria-label="Checkout progress"/);
+  assert.match(source, /1 Review/);
+  assert.match(source, /2 Payment/);
+  assert.match(source, /reviewHeadingRef/);
+  assert.match(source, /paymentHeadingRef/);
+});
+
+test('Review step shows cart, discounts, totals, and empty-cart guidance', () => {
+  assert.match(source, /checkoutStep === 'review' \? 'Current order' : 'Payment'/);
+  assert.match(reviewStepSource, /shouldShowEmptyCart\(cart\)/);
+  assert.match(reviewStepSource, /No items selected/);
+  assert.match(reviewStepSource, /Add items from search or barcode lookup\./);
+  assert.match(reviewStepSource, /Decrease \$\{line\.item\.name\} quantity/);
+  assert.match(reviewStepSource, /Increase \$\{line\.item\.name\} quantity/);
+  assert.match(reviewStepSource, /Line discount/);
+  assert.match(reviewStepSource, /Sale discount/);
+  assert.match(reviewStepSource, /Subtotal/);
+  assert.match(reviewStepSource, /Total discounts/);
+  assert.match(reviewStepSource, /Tax/);
+  assert.match(reviewStepSource, /Grand total/);
+});
+
+test('Review step does not render payment fields or checkout controls', () => {
+  assert.doesNotMatch(reviewStepSource, /aria-label="Customer"/);
+  assert.doesNotMatch(reviewStepSource, /Add customer/);
+  assert.doesNotMatch(reviewStepSource, /label="Cash"/);
+  assert.doesNotMatch(reviewStepSource, /label="Card"/);
+  assert.doesNotMatch(reviewStepSource, /label="Credit"/);
+  assert.doesNotMatch(reviewStepSource, /Card reference/);
+  assert.doesNotMatch(reviewStepSource, /Checkout/);
+});
+
+test('Empty cart disables Next and Hold appears only in Review step', () => {
+  assert.match(reviewStepSource, /onClick=\{goToPayment\} disabled=\{loading \|\| cart\.length === 0\}/);
+  assert.match(reviewStepSource, /Hold sale/);
+  assert.match(reviewStepSource, /onClick=\{holdSale\} disabled=\{persistentDisabled \|\| !desktopEnabled\}/);
+  assert.doesNotMatch(paymentStepSource, /Hold sale/);
+});
+
+test('Next validates order state, preserves state, and performs no checkout invoke', () => {
+  assert.match(source, /const validateReviewStep = \(\) =>/);
+  assert.match(source, /const goToPayment = \(\) =>/);
+  assert.match(source, /setCheckoutStep\('payment'\)/);
+  assert.doesNotMatch(between('const goToPayment = () => {', 'const goToReview = () => {'), /salesClient\.checkout/);
+  assert.doesNotMatch(between('const goToPayment = () => {', 'const goToReview = () => {'), /setCart\(\[\]\)/);
+  assert.doesNotMatch(between('const goToPayment = () => {', 'const goToReview = () => {'), /setSaleDiscountMinor\(0\)/);
+});
+
+test('Payment step shows customer, payment fields, compact summary, and Back', () => {
+  assert.match(paymentStepSource, /aria-label="Customer"/);
+  assert.match(paymentStepSource, /Add customer/);
+  assert.match(paymentStepSource, /label="Cash"/);
+  assert.match(paymentStepSource, /label="Card"/);
+  assert.match(paymentStepSource, /label="Credit"/);
+  assert.match(paymentStepSource, /label="Card reference"/);
+  assert.match(paymentStepSource, /Items/);
+  assert.match(paymentStepSource, /Subtotal/);
+  assert.match(paymentStepSource, /Discount/);
+  assert.match(paymentStepSource, /Tax/);
+  assert.match(paymentStepSource, /Grand total/);
+  assert.match(paymentStepSource, /Paid amount/);
+  assert.match(paymentStepSource, /Back to review order/);
+});
+
+test('Back preserves cart, discounts, customer, and payment values', () => {
+  const backHandlerSource = between('const goToReview = () => {', 'const paymentInvalid =');
+  assert.match(backHandlerSource, /setCheckoutStep\('review'\)/);
+  assert.doesNotMatch(backHandlerSource, /setCart/);
+  assert.doesNotMatch(backHandlerSource, /setCustomerId/);
+  assert.doesNotMatch(backHandlerSource, /setSaleDiscountMinor/);
+  assert.doesNotMatch(backHandlerSource, /setCashMinor/);
+  assert.doesNotMatch(backHandlerSource, /setCardMinor/);
+  assert.doesNotMatch(backHandlerSource, /setCreditMinor/);
+  assert.doesNotMatch(backHandlerSource, /setCardReference/);
+});
+
+test('Checkout appears only in Payment step and browser preview cannot invoke checkout', () => {
+  assert.match(paymentStepSource, /onClick=\{checkout\} disabled=\{!desktopEnabled \|\| loading \|\| paymentInvalid\}/);
+  assert.match(paymentStepSource, /loading \? 'Checking out\.\.\.' : 'Checkout'/);
+  assert.doesNotMatch(reviewStepSource, /onClick=\{checkout\}/);
+});
+
+test('Credit checkout still requires a persisted customer before submission', () => {
+  assert.match(source, /creditMinor > 0\s+\? customerId === null \|\| estimate\.paid !== estimate\.total/);
+  assert.match(paymentStepSource, /Select a saved customer before using credit\./);
+});
+
+test('Resumed held sales and successful checkout return the next sale to Review step', () => {
+  assert.match(between('const resumeHeld = (sale: SaleDetail) => {', 'const cancelHeld = async'), /setCheckoutStep\('review'\)/);
+  assert.match(between('const resetSale = () => {', 'const refreshHeldSales = async'), /setCheckoutStep\('review'\)/);
+  assert.match(between('const checkout = async \(\) => {', 'const submitCustomer = async'), /resetSale\(\)/);
+});
+
+test('Customer quick-create remains payment-scoped and preserves checkout step', () => {
+  assert.match(paymentStepSource, /setCustomerDialogOpen\(true\)/);
+  assert.match(source, /setCustomerId\(created\.id\)/);
+  assert.doesNotMatch(between('const submitCustomer = async () => {', 'const validateReviewStep = () => {'), /setCheckoutStep/);
+});
+
+test('Existing checkout request shape is unchanged', () => {
+  const checkoutSource = between('const checkout = async () => {', 'const submitCustomer = async');
+  assert.match(checkoutSource, /salesClient\.checkout\(\{\s+heldSaleId,\s+customerId,\s+saleDiscountMinor,\s+creditMinor,\s+idempotencyKey: makeIdempotencyKey\(\),\s+cashierLabel: 'Counter',\s+notes: null,\s+lines: lineRequests,\s+payments,\s+\}\)/);
+});

@@ -34,11 +34,11 @@ const makeMockClient = (overrides = {}) => {
       overrides.getDatabaseHealth ??
       record('getDatabaseHealth', {
         healthy: true,
-        schemaVersion: 3,
+        schemaVersion: 4,
         foreignKeysEnabled: true,
         integrityOk: true,
       }),
-    getSchemaVersion: overrides.getSchemaVersion ?? record('getSchemaVersion', 3),
+    getSchemaVersion: overrides.getSchemaVersion ?? record('getSchemaVersion', 4),
     getStoreSettings:
       overrides.getStoreSettings ??
       record('getStoreSettings', {
@@ -71,8 +71,8 @@ test('successful Tauri initialization returns confirmed results', async () => {
 
   assert.equal(result.mode, INIT_STATUS.ready);
   assert.equal(result.applicationInfo.applicationName, 'Mobile Spare Parts POS');
-  assert.equal(result.databaseHealth.schemaVersion, 3);
-  assert.equal(result.schemaVersion, 3);
+  assert.equal(result.databaseHealth.schemaVersion, 4);
+  assert.equal(result.schemaVersion, 4);
   assert.equal(result.storeSettings.currencyCode, 'PKR');
 });
 
@@ -107,7 +107,7 @@ test('a failing command rejects and stops the sequence', async () => {
 test('an unhealthy database rejects instead of reporting ready', async () => {
   const client = makeMockClient({
     getDatabaseHealth: async () =>
-      ({ healthy: false, schemaVersion: 3, foreignKeysEnabled: true, integrityOk: false }),
+      ({ healthy: false, schemaVersion: 4, foreignKeysEnabled: true, integrityOk: false }),
   });
 
   await assert.rejects(
@@ -121,7 +121,7 @@ test('an unhealthy database rejects instead of reporting ready', async () => {
 test('foreign keys disabled rejects initialization', async () => {
   const client = makeMockClient({
     getDatabaseHealth: async () =>
-      ({ healthy: false, schemaVersion: 3, foreignKeysEnabled: false, integrityOk: true }),
+      ({ healthy: false, schemaVersion: 4, foreignKeysEnabled: false, integrityOk: true }),
   });
 
   await assert.rejects(
@@ -147,7 +147,7 @@ test('a schema version above this build rejects initialization', async () => {
   const client = makeMockClient({
     getDatabaseHealth: async () =>
       ({ healthy: false, schemaVersion: 4, foreignKeysEnabled: true, integrityOk: true }),
-    getSchemaVersion: async () => 4,
+    getSchemaVersion: async () => 5,
   });
 
   await assert.rejects(
@@ -174,9 +174,9 @@ test('reducer: START is ignored once ready', () => {
 });
 
 test('reducer: READY and BROWSER_PREVIEW expose data', () => {
-  const ready = initReducer(initialInitState, { type: 'READY', data: { schemaVersion: 3 } });
+  const ready = initReducer(initialInitState, { type: 'READY', data: { schemaVersion: 4 } });
   assert.equal(ready.status, INIT_STATUS.ready);
-  assert.deepEqual(ready.data, { schemaVersion: 3 });
+  assert.deepEqual(ready.data, { schemaVersion: 4 });
 
   const preview = initReducer(initialInitState, {
     type: 'BROWSER_PREVIEW',
