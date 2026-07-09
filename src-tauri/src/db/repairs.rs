@@ -222,6 +222,7 @@ pub type RepairPage = Page<RepairJobRow>;
 pub struct RepairListParams {
     pub search: Option<String>,
     pub status: Option<String>,
+    pub statuses: Option<Vec<String>>,
     pub customer_id: Option<i64>,
     pub date_from: Option<String>,
     pub date_to: Option<String>,
@@ -524,6 +525,54 @@ fn effective_offset(offset: Option<i64>) -> i64 {
     offset.unwrap_or(0).max(0)
 }
 
+fn push_repair_list_filters(
+    qb: &mut QueryBuilder<'_, Sqlite>,
+    params: &RepairListParams,
+    pattern: Option<&str>,
+) {
+    if let Some(status) = params.status.as_deref() {
+        qb.push(" AND r.status = ").push_bind(status.to_string());
+    }
+    if let Some(statuses) = params
+        .statuses
+        .as_ref()
+        .filter(|statuses| !statuses.is_empty())
+    {
+        qb.push(" AND r.status IN (");
+        let mut separated = qb.separated(", ");
+        for status in statuses {
+            separated.push_bind(status.to_string());
+        }
+        separated.push_unseparated(")");
+    }
+    if let Some(customer_id) = params.customer_id {
+        qb.push(" AND r.customer_id = ").push_bind(customer_id);
+    }
+    if let Some(pattern) = pattern {
+        qb.push(" AND (lower(r.repair_number) LIKE ")
+            .push_bind(pattern.to_string())
+            .push(" ESCAPE '\\' OR lower(r.customer_name_snapshot) LIKE ")
+            .push_bind(pattern.to_string())
+            .push(" ESCAPE '\\' OR lower(COALESCE(r.customer_phone_snapshot, '')) LIKE ")
+            .push_bind(pattern.to_string())
+            .push(" ESCAPE '\\' OR lower(r.device_brand) LIKE ")
+            .push_bind(pattern.to_string())
+            .push(" ESCAPE '\\' OR lower(r.device_model) LIKE ")
+            .push_bind(pattern.to_string())
+            .push(" ESCAPE '\\' OR lower(COALESCE(r.imei_serial, '')) LIKE ")
+            .push_bind(pattern.to_string())
+            .push(" ESCAPE '\\')");
+    }
+    if let Some(date_from) = params.date_from.as_deref() {
+        qb.push(" AND substr(r.created_at, 1, 10) >= ")
+            .push_bind(date_from.to_string());
+    }
+    if let Some(date_to) = params.date_to.as_deref() {
+        qb.push(" AND substr(r.created_at, 1, 10) <= ")
+            .push_bind(date_to.to_string());
+    }
+}
+
 fn result_json(repair_id: i64) -> String {
     format!(r#"{{"repairId":{repair_id}}}"#)
 }
@@ -582,37 +631,19 @@ impl Database {
                 return Err(AppError::validation());
             }
         }
+        if let Some(statuses) = params.statuses.as_ref() {
+            if statuses
+                .iter()
+                .any(|status| !STATUSES.contains(&status.as_str()))
+            {
+                return Err(AppError::validation());
+            }
+        }
 
         let mut qb = QueryBuilder::<Sqlite>::new("SELECT ");
         qb.push(REPAIR_COLUMNS);
         qb.push(" FROM repair_jobs r WHERE 1 = 1");
-        if let Some(status) = params.status.as_deref() {
-            qb.push(" AND r.status = ").push_bind(status);
-        }
-        if let Some(customer_id) = params.customer_id {
-            qb.push(" AND r.customer_id = ").push_bind(customer_id);
-        }
-        if let Some(pattern) = &pattern {
-            qb.push(" AND (lower(r.repair_number) LIKE ")
-                .push_bind(pattern)
-                .push(" ESCAPE '\\' OR lower(r.customer_name_snapshot) LIKE ")
-                .push_bind(pattern)
-                .push(" ESCAPE '\\' OR lower(r.device_brand) LIKE ")
-                .push_bind(pattern)
-                .push(" ESCAPE '\\' OR lower(r.device_model) LIKE ")
-                .push_bind(pattern)
-                .push(" ESCAPE '\\' OR lower(COALESCE(r.imei_serial, '')) LIKE ")
-                .push_bind(pattern)
-                .push(" ESCAPE '\\')");
-        }
-        if let Some(date_from) = params.date_from.as_deref() {
-            qb.push(" AND substr(r.created_at, 1, 10) >= ")
-                .push_bind(date_from);
-        }
-        if let Some(date_to) = params.date_to.as_deref() {
-            qb.push(" AND substr(r.created_at, 1, 10) <= ")
-                .push_bind(date_to);
-        }
+        push_repair_list_filters(&mut qb, params, pattern.as_deref());
         qb.push(" ORDER BY r.created_at DESC, r.id DESC LIMIT ")
             .push_bind(limit)
             .push(" OFFSET ")
@@ -623,7 +654,11 @@ impl Database {
             .await
             .map_err(|e| map_read_error("repair_jobs", e))?;
 
-        let total: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM repair_jobs")
+        let mut count_qb =
+            QueryBuilder::<Sqlite>::new("SELECT COUNT(*) FROM repair_jobs r WHERE 1 = 1");
+        push_repair_list_filters(&mut count_qb, params, pattern.as_deref());
+        let total: i64 = count_qb
+            .build_query_scalar()
             .fetch_one(self.pool())
             .await
             .map_err(|e| map_read_error("repair_jobs", e))?;
@@ -2709,6 +2744,18 @@ mod tests {
         .expect("customer")
     }
 
+    async fn customer_with_phone(db: &Database, name: &str, phone: &str) -> i64 {
+        sqlx::query_scalar(
+            "INSERT INTO customers (name, phone, credit_limit_minor, created_at, updated_at) \
+             VALUES (?, ?, NULL, '2026-07-09T00:00:00Z', '2026-07-09T00:00:00Z') RETURNING id",
+        )
+        .bind(name)
+        .bind(phone)
+        .fetch_one(db.pool())
+        .await
+        .expect("customer")
+    }
+
     async fn item(db: &Database, sku: &str, price: i64, cost: i64, stock: i64) -> i64 {
         let category_id: i64 = sqlx::query_scalar(
             "INSERT INTO categories (name, normalized_name, created_at, updated_at) \
@@ -3011,6 +3058,110 @@ mod tests {
         changed.device_model = "A11".to_string();
         let err = db.create_repair(&changed).await.expect_err("conflict");
         assert_eq!(err.code, "conflict");
+    }
+
+    #[tokio::test]
+    async fn list_repairs_applies_same_filters_to_rows_and_total() {
+        let (_dir, db) = fresh_db().await;
+        let ali_id = customer_with_phone(&db, "Ali Mobile", "0300-1111111").await;
+        let sara_id = customer_with_phone(&db, "Sara Repairs", "0300-2222222").await;
+        let nida_id = customer_with_phone(&db, "Nida Accessories", "0300-3333333").await;
+
+        let ali = db
+            .create_repair(&create_req(ali_id, "list-filter-ali"))
+            .await
+            .unwrap();
+        let sara = db
+            .create_repair(&create_req(sara_id, "list-filter-sara"))
+            .await
+            .unwrap();
+        db.change_repair_progress_status(&ProgressStatusRequest {
+            repair_id: sara.row.id,
+            status: "diagnosing".to_string(),
+            actor_label: None,
+            note: None,
+        })
+        .await
+        .unwrap();
+        let mut nida_req = create_req(nida_id, "list-filter-nida");
+        nida_req.device_brand = "Apple".to_string();
+        nida_req.device_model = "iPhone 12".to_string();
+        nida_req.imei_serial = Some("IP-12-333".to_string());
+        let nida = db.create_repair(&nida_req).await.unwrap();
+
+        for (id, created_at) in [
+            (ali.row.id, "2026-07-01T08:00:00Z"),
+            (sara.row.id, "2026-07-02T08:00:00Z"),
+            (nida.row.id, "2026-07-03T08:00:00Z"),
+        ] {
+            sqlx::query("UPDATE repair_jobs SET created_at = ?, updated_at = ? WHERE id = ?")
+                .bind(created_at)
+                .bind(created_at)
+                .bind(id)
+                .execute(db.pool())
+                .await
+                .unwrap();
+        }
+
+        let phone = db
+            .list_repairs(&RepairListParams {
+                search: Some("2222222".to_string()),
+                limit: Some(25),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        assert_eq!(phone.total, 1);
+        assert_eq!(phone.items.len(), 1);
+        assert_eq!(phone.items[0].id, sara.row.id);
+
+        let received = db
+            .list_repairs(&RepairListParams {
+                status: Some("received".to_string()),
+                limit: Some(1),
+                offset: Some(0),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        assert_eq!(received.total, 2);
+        assert_eq!(received.items.len(), 1);
+
+        let dated = db
+            .list_repairs(&RepairListParams {
+                date_from: Some("2026-07-02".to_string()),
+                date_to: Some("2026-07-03".to_string()),
+                limit: Some(25),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        assert_eq!(dated.total, 2);
+
+        let combined = db
+            .list_repairs(&RepairListParams {
+                search: Some("iphone".to_string()),
+                status: Some("received".to_string()),
+                date_from: Some("2026-07-03".to_string()),
+                date_to: Some("2026-07-03".to_string()),
+                limit: Some(25),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        assert_eq!(combined.total, 1);
+        assert_eq!(combined.items.len(), 1);
+        assert_eq!(combined.items[0].id, nida.row.id);
+
+        let active_statuses = db
+            .list_repairs(&RepairListParams {
+                statuses: Some(vec!["received".to_string(), "diagnosing".to_string()]),
+                limit: Some(25),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        assert_eq!(active_statuses.total, 3);
     }
 
     #[tokio::test]

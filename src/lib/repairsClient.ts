@@ -87,6 +87,75 @@ export interface RepairStatusHistory {
   changedAt: string;
 }
 
+export interface RepairLaborLine {
+  id: number;
+  repairId: number;
+  estimateRevision: number;
+  lineNumber: number;
+  description: string;
+  quantityUnits: number;
+  unitPriceMinor: number;
+  lineDiscountMinor: number;
+  lineSubtotalMinor: number;
+  lineTaxableMinor: number;
+  lineTaxMinor: number;
+  lineTotalMinor: number;
+  locked: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RepairPartLine {
+  id: number;
+  repairId: number;
+  estimateRevision: number;
+  itemId: number | null;
+  lineNumber: number;
+  itemNameSnapshot: string;
+  itemSkuSnapshot: string | null;
+  barcodeSnapshot: string | null;
+  trackStockSnapshot: boolean;
+  isServiceSnapshot: boolean;
+  requestedQuantity: number;
+  consumedQuantity: number;
+  restoredQuantity: number;
+  unitSellingPriceMinor: number;
+  lineDiscountMinor: number;
+  lineSubtotalMinor: number;
+  lineTaxableMinor: number;
+  lineTaxMinor: number;
+  lineTotalMinor: number;
+  locked: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RepairPartEvent {
+  id: number;
+  repairId: number;
+  repairPartId: number;
+  operationId: number;
+  eventType: string;
+  quantity: number;
+  unitCostMinor: number;
+  totalCostMinor: number;
+  originalConsumeEventId: number | null;
+  createdAt: string;
+}
+
+export interface RepairQuote {
+  repairId: number;
+  revisionNumber: number;
+  repairDiscountMinor: number;
+  laborSubtotalMinor: number;
+  partsSubtotalMinor: number;
+  taxableAmountMinor: number;
+  taxEnabled: boolean;
+  taxRateBasisPoints: number;
+  taxTotalMinor: number;
+  grandTotalMinor: number;
+}
+
 export interface RepairDocument {
   id: number;
   repairId: number;
@@ -99,10 +168,10 @@ export interface RepairDocument {
 
 export interface RepairDetail extends RepairJob {
   estimates: RepairEstimateRevision[];
-  labor: unknown[];
-  parts: unknown[];
+  labor: RepairLaborLine[];
+  parts: RepairPartLine[];
   payments: unknown[];
-  partEvents: unknown[];
+  partEvents: RepairPartEvent[];
   statusHistory: RepairStatusHistory[];
   documents: RepairDocument[];
   netCashAdvanceMinor: number;
@@ -112,6 +181,7 @@ export interface RepairDetail extends RepairJob {
 export interface RepairListParams {
   search?: string;
   status?: RepairStatus;
+  statuses?: RepairStatus[];
   customerId?: number;
   dateFrom?: string;
   dateTo?: string;
@@ -155,6 +225,59 @@ export interface ProgressStatusRequest {
   note: string | null;
 }
 
+export interface QuoteRepairEstimateRequest {
+  repairId: number;
+  repairDiscountMinor: number | null;
+}
+
+export interface RepairOperationRequest {
+  repairId: number;
+  idempotencyKey: string;
+  actorLabel: string | null;
+  note: string | null;
+}
+
+export interface UpsertRepairLaborLineRequest {
+  repairId: number;
+  lineId: number | null;
+  lineNumber: number;
+  description: string;
+  quantityUnits: number;
+  unitPriceMinor: number;
+  lineDiscountMinor: number | null;
+}
+
+export interface RemoveRepairLineRequest {
+  repairId: number;
+  lineId: number;
+}
+
+export interface UpsertRepairPartRequest {
+  repairId: number;
+  lineId: number | null;
+  lineNumber: number;
+  itemId: number | null;
+  itemName: string | null;
+  requestedQuantity: number;
+  unitSellingPriceMinor: number | null;
+  lineDiscountMinor: number | null;
+}
+
+export interface ConsumeRepairPartRequest {
+  repairId: number;
+  repairPartId: number;
+  quantity: number;
+  idempotencyKey: string;
+}
+
+export interface RestoreRepairPartRequest {
+  repairId: number;
+  repairPartId: number;
+  originalConsumeEventId: number;
+  quantity: number;
+  idempotencyKey: string;
+}
+
 interface RepairsClient {
   list: (params: RepairListParams) => Promise<Page<RepairJob> & { previewUnavailable?: boolean }>;
   get: (id: number) => Promise<RepairDetail | null>;
@@ -163,6 +286,16 @@ interface RepairsClient {
   updateDiagnosis: (id: number, request: UpdateRepairDiagnosisRequest) => Promise<RepairDetail>;
   changeProgressStatus: (request: ProgressStatusRequest) => Promise<RepairDetail>;
   getJobSheet: (id: number) => Promise<RepairDocument | null>;
+  getEstimate: (id: number, revisionNumber?: number | null) => Promise<RepairDocument | null>;
+  quoteEstimate: (request: QuoteRepairEstimateRequest) => Promise<RepairQuote>;
+  approveEstimate: (request: RepairOperationRequest) => Promise<RepairDetail>;
+  rejectEstimate: (request: RepairOperationRequest) => Promise<RepairDetail>;
+  upsertLaborLine: (request: UpsertRepairLaborLineRequest) => Promise<RepairDetail>;
+  removeLaborLine: (request: RemoveRepairLineRequest) => Promise<RepairDetail>;
+  upsertPart: (request: UpsertRepairPartRequest) => Promise<RepairDetail>;
+  removeUnconsumedPart: (request: RemoveRepairLineRequest) => Promise<RepairDetail>;
+  consumePart: (request: ConsumeRepairPartRequest) => Promise<RepairDetail>;
+  restorePart: (request: RestoreRepairPartRequest) => Promise<RepairDetail>;
 }
 
 export const repairsClient: RepairsClient = createRepairsClient({
