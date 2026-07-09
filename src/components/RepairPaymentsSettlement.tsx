@@ -19,16 +19,22 @@ import {
   type RepairDocument,
   type RepairPaymentEvent,
   type RepairSettlementQuoteResponse,
+  type RepairReceiptSnapshotV1,
 } from '../lib/repairsClient';
+
 
 function SafeReceiptView({ document }: { document: RepairDocument }) {
   if (!document || !document.snapshotJson) return <p className="text-pos-muted">No receipt data available.</p>;
 
-  let snapshot: any;
+  let snapshot: unknown;
   try {
     snapshot = JSON.parse(document.snapshotJson);
   } catch {
     return <p className="text-pos-error">Receipt snapshot is malformed.</p>;
+  }
+
+  if (!snapshot || typeof snapshot !== 'object') {
+    return <p className="text-pos-error">Receipt snapshot is invalid.</p>;
   }
 
   const formatMoney = (minor: number | null | undefined) => {
@@ -36,35 +42,118 @@ function SafeReceiptView({ document }: { document: RepairDocument }) {
     return (minor / 100).toFixed(2);
   };
 
+  const isV1 = 'version' in snapshot && (snapshot as any).version === 1;
+  const typedV1 = isV1 ? snapshot as RepairReceiptSnapshotV1 : null;
+  const typedLegacy = !isV1 ? snapshot as any : null;
+
+  if (typedV1) {
+    return (
+      <div className="space-y-6 text-sm text-pos-text">
+        <div className="grid grid-cols-2 gap-4 border-b border-pos-border pb-4">
+          <div>
+            <h4 className="font-semibold">{typedV1.storeSnapshot?.storeName || 'Store'}</h4>
+            <p className="text-pos-muted">Receipt for Repair {typedV1.repairNumber}</p>
+          </div>
+          <div className="text-right text-pos-muted">
+            <p>{typedV1.deliveredAt ? new Date(typedV1.deliveredAt).toLocaleString() : 'Not delivered'}</p>
+            <p>Cashier: {typedV1.cashierLabel || 'Unknown'}</p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-4">
+          <div>
+            <h5 className="font-medium text-pos-muted mb-1">Customer</h5>
+            <p>{typedV1.customerSnapshot?.fullName || 'Walk-in'}</p>
+            {typedV1.customerSnapshot?.phone && <p>{typedV1.customerSnapshot.phone}</p>}
+          </div>
+          <div>
+            <h5 className="font-medium text-pos-muted mb-1">Device</h5>
+            <p>{typedV1.deviceSnapshot?.brand} {typedV1.deviceSnapshot?.model}</p>
+            {typedV1.deviceSnapshot?.imeiSerial && <p>IMEI/SN: {typedV1.deviceSnapshot.imeiSerial}</p>}
+          </div>
+        </div>
+
+        <div>
+          <h5 className="font-medium text-pos-muted mb-1">Reported Fault</h5>
+          <p>{typedV1.reportedFault || 'N/A'}</p>
+        </div>
+
+        <table className="w-full text-left">
+          <thead>
+            <tr className="border-b border-pos-border">
+              <th className="py-2">Description</th>
+              <th className="py-2 text-right">Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            {(typedV1.approvedLaborLines || []).map((line: any) => (
+              <tr key={`labor-${line.lineNumber}`} className="border-b border-pos-border/50">
+                <td className="py-2">{line.description} (Labor)</td>
+                <td className="py-2 text-right">{formatMoney(line.lineTotalMinor)}</td>
+              </tr>
+            ))}
+            {(typedV1.approvedPartLines || []).map((line: any) => (
+              <tr key={`part-${line.lineNumber}`} className="border-b border-pos-border/50">
+                <td className="py-2">{line.itemNameSnapshot}</td>
+                <td className="py-2 text-right">{formatMoney(line.lineTotalMinor)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+
+        <div className="space-y-1 text-right border-b border-pos-border pb-4">
+          <p className="text-pos-muted">Subtotal: {formatMoney((typedV1.totals.laborSubtotalMinor || 0) + (typedV1.totals.partsSubtotalMinor || 0))}</p>
+          {typedV1.totals.repairDiscountMinor > 0 && (
+            <p className="text-pos-warning">Discount: -{formatMoney(typedV1.totals.repairDiscountMinor)}</p>
+          )}
+          {typedV1.totals.taxEnabled && (
+            <p className="text-pos-muted">Tax: {formatMoney(typedV1.totals.taxTotalMinor)}</p>
+          )}
+          <p className="text-lg font-bold">Total: {formatMoney(typedV1.totals.grandTotalMinor)}</p>
+        </div>
+
+        <div className="space-y-1 text-right">
+          {typedV1.paymentBreakdown.grossCashAdvanceMinor > 0 && <p className="text-pos-muted">Gross Cash Advance: {formatMoney(typedV1.paymentBreakdown.grossCashAdvanceMinor)}</p>}
+          {typedV1.paymentBreakdown.grossCardAdvanceMinor > 0 && <p className="text-pos-muted">Gross Card Advance: {formatMoney(typedV1.paymentBreakdown.grossCardAdvanceMinor)}</p>}
+          {typedV1.paymentBreakdown.cashAdvanceRefundMinor > 0 && <p className="text-pos-warning">Cash Advance Refund: -{formatMoney(typedV1.paymentBreakdown.cashAdvanceRefundMinor)}</p>}
+          {typedV1.paymentBreakdown.cardAdvanceRefundMinor > 0 && <p className="text-pos-warning">Card Advance Refund: -{formatMoney(typedV1.paymentBreakdown.cardAdvanceRefundMinor)}</p>}
+          {typedV1.paymentBreakdown.netCashAdvanceMinor > 0 && <p className="text-pos-muted">Net Cash Advance: {formatMoney(typedV1.paymentBreakdown.netCashAdvanceMinor)}</p>}
+          {typedV1.paymentBreakdown.netCardAdvanceMinor > 0 && <p className="text-pos-muted">Net Card Advance: {formatMoney(typedV1.paymentBreakdown.netCardAdvanceMinor)}</p>}
+        </div>
+      </div>
+    );
+  }
+
+  // Legacy snapshot rendering
   return (
     <div className="space-y-6 text-sm text-pos-text">
       <div className="grid grid-cols-2 gap-4 border-b border-pos-border pb-4">
         <div>
-          <h4 className="font-semibold">{snapshot.storeSnapshot?.storeName || 'Store'}</h4>
-          <p className="text-pos-muted">Receipt for Repair {snapshot.repairNumber}</p>
+          <h4 className="font-semibold">{typedLegacy.storeSnapshot?.storeName || 'Store'}</h4>
+          <p className="text-pos-muted">Receipt for Repair {typedLegacy.repairNumber}</p>
         </div>
         <div className="text-right text-pos-muted">
-          <p>{snapshot.deliveredAt ? new Date(snapshot.deliveredAt).toLocaleString() : 'Not delivered'}</p>
-          <p>Cashier: {snapshot.cashierLabelSnapshot || 'Unknown'}</p>
+          <p>{typedLegacy.deliveredAt ? new Date(typedLegacy.deliveredAt).toLocaleString() : 'Not delivered'}</p>
+          <p>Cashier: {typedLegacy.cashierLabelSnapshot || 'Unknown'}</p>
         </div>
       </div>
 
       <div className="grid grid-cols-2 gap-4">
         <div>
           <h5 className="font-medium text-pos-muted mb-1">Customer</h5>
-          <p>{snapshot.customerSnapshot?.name || 'Walk-in'}</p>
-          {snapshot.customerSnapshot?.phone && <p>{snapshot.customerSnapshot.phone}</p>}
+          <p>{typedLegacy.customerSnapshot?.name || 'Walk-in'}</p>
+          {typedLegacy.customerSnapshot?.phone && <p>{typedLegacy.customerSnapshot.phone}</p>}
         </div>
         <div>
           <h5 className="font-medium text-pos-muted mb-1">Device</h5>
-          <p>{snapshot.deviceSnapshot?.brand} {snapshot.deviceSnapshot?.model}</p>
-          {snapshot.deviceSnapshot?.imeiSerial && <p>IMEI/SN: {snapshot.deviceSnapshot.imeiSerial}</p>}
+          <p>{typedLegacy.deviceSnapshot?.brand} {typedLegacy.deviceSnapshot?.model}</p>
+          {typedLegacy.deviceSnapshot?.imeiSerial && <p>IMEI/SN: {typedLegacy.deviceSnapshot.imeiSerial}</p>}
         </div>
       </div>
 
       <div>
         <h5 className="font-medium text-pos-muted mb-1">Reported Fault</h5>
-        <p>{snapshot.reportedFault || 'N/A'}</p>
+        <p>{typedLegacy.reportedFault || 'N/A'}</p>
       </div>
 
       <table className="w-full text-left">
@@ -75,13 +164,13 @@ function SafeReceiptView({ document }: { document: RepairDocument }) {
           </tr>
         </thead>
         <tbody>
-          {(snapshot.labor || []).map((line: any) => (
+          {(typedLegacy.labor || []).map((line: any) => (
             <tr key={`labor-${line.lineNumber}`} className="border-b border-pos-border/50">
               <td className="py-2">{line.description} (Labor)</td>
               <td className="py-2 text-right">{formatMoney(line.lineTotalMinor)}</td>
             </tr>
           ))}
-          {(snapshot.parts || []).map((line: any) => (
+          {(typedLegacy.parts || []).map((line: any) => (
             <tr key={`part-${line.lineNumber}`} className="border-b border-pos-border/50">
               <td className="py-2">{line.itemNameSnapshot}</td>
               <td className="py-2 text-right">{formatMoney(line.lineTotalMinor)}</td>
@@ -91,23 +180,23 @@ function SafeReceiptView({ document }: { document: RepairDocument }) {
       </table>
 
       <div className="space-y-1 text-right border-b border-pos-border pb-4">
-        <p className="text-pos-muted">Subtotal: {formatMoney((snapshot.laborSubtotalMinor || 0) + (snapshot.partsSubtotalMinor || 0))}</p>
-        {snapshot.repairDiscountMinor > 0 && (
-          <p className="text-pos-warning">Discount: -{formatMoney(snapshot.repairDiscountMinor)}</p>
+        <p className="text-pos-muted">Subtotal: {formatMoney((typedLegacy.laborSubtotalMinor || 0) + (typedLegacy.partsSubtotalMinor || 0))}</p>
+        {typedLegacy.repairDiscountMinor > 0 && (
+          <p className="text-pos-warning">Discount: -{formatMoney(typedLegacy.repairDiscountMinor)}</p>
         )}
-        {snapshot.taxEnabled && (
-          <p className="text-pos-muted">Tax: {formatMoney(snapshot.taxTotalMinor)}</p>
+        {typedLegacy.taxEnabled && (
+          <p className="text-pos-muted">Tax: {formatMoney(typedLegacy.taxTotalMinor)}</p>
         )}
-        <p className="text-lg font-bold">Total: {formatMoney(snapshot.grandTotalMinor)}</p>
+        <p className="text-lg font-bold">Total: {formatMoney(typedLegacy.grandTotalMinor)}</p>
       </div>
 
       <div className="space-y-1 text-right">
-        {snapshot.netCashAdvanceMinor > 0 && <p className="text-pos-muted">Cash Advance: {formatMoney(snapshot.netCashAdvanceMinor)}</p>}
-        {snapshot.netCardAdvanceMinor > 0 && <p className="text-pos-muted">Card Advance: {formatMoney(snapshot.netCardAdvanceMinor)}</p>}
-        {snapshot.finalCashAmountMinor > 0 && <p className="text-pos-muted">Final Cash: {formatMoney(snapshot.finalCashAmountMinor)}</p>}
-        {snapshot.finalCardAmountMinor > 0 && <p className="text-pos-muted">Final Card: {formatMoney(snapshot.finalCardAmountMinor)}</p>}
-        {snapshot.creditDueMinor > 0 && <p className="text-pos-warning">Customer Credit: {formatMoney(snapshot.creditDueMinor)}</p>}
-        {snapshot.cashChangeMinor > 0 && <p className="font-medium">Change Due: {formatMoney(snapshot.cashChangeMinor)}</p>}
+        {typedLegacy.netCashAdvanceMinor > 0 && <p className="text-pos-muted">Net Cash Advance: {formatMoney(typedLegacy.netCashAdvanceMinor)}</p>}
+        {typedLegacy.netCardAdvanceMinor > 0 && <p className="text-pos-muted">Net Card Advance: {formatMoney(typedLegacy.netCardAdvanceMinor)}</p>}
+        {typedLegacy.finalCashAmountMinor > 0 && <p className="text-pos-muted">Final Cash: {formatMoney(typedLegacy.finalCashAmountMinor)}</p>}
+        {typedLegacy.finalCardAmountMinor > 0 && <p className="text-pos-muted">Final Card: {formatMoney(typedLegacy.finalCardAmountMinor)}</p>}
+        {typedLegacy.creditDueMinor > 0 && <p className="text-pos-warning">Customer Credit: {formatMoney(typedLegacy.creditDueMinor)}</p>}
+        {typedLegacy.cashChangeMinor > 0 && <p className="font-medium">Change Due: {formatMoney(typedLegacy.cashChangeMinor)}</p>}
       </div>
     </div>
   );
@@ -135,8 +224,10 @@ export function RepairPaymentsSettlementView({
   const [receiptDoc, setReceiptDoc] = useState<RepairDocument | null>(null);
 
 
-  const [busy, setBusy] = useState(false);
+    const [busy, setBusy] = useState(false);
+  const [quoteState, setQuoteState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const [quote, setQuote] = useState<RepairSettlementQuoteResponse | null>(null);
+  const quoteSequenceRef = useRef(0);
 
   const [uuidCache, setUuidCache] = useState<{ scope: string; key: string } | null>(null);
 
@@ -159,24 +250,43 @@ export function RepairPaymentsSettlementView({
   const [deliverForm, setDeliverForm] = useState({ finalCashAmount: '', finalCardAmount: '', finalCardReference: '', creditDue: '', note: '' });
   const [deliverErrors, setDeliverErrors] = useState<any>({});
 
-  useEffect(() => {
+    useEffect(() => {
     if (!deliverOpen && !unrepairableOpen) {
+      setQuoteState('idle');
       setQuote(null);
       return;
     }
+
+    if (!desktopEnabled) {
+      setQuoteState('idle');
+      setQuote(null);
+      return;
+    }
+
     const cash = parseOptionalMoneyToMinor(deliverForm.finalCashAmount).value;
     const card = parseOptionalMoneyToMinor(deliverForm.finalCardAmount).value;
     const credit = parseOptionalMoneyToMinor(deliverForm.creditDue).value;
+
+    const seq = ++quoteSequenceRef.current;
+    setQuoteState('loading');
 
     repairsClient.quoteRepairSettlement({
       repairId: detail.id,
       finalCashAmountMinor: cash || null,
       finalCardAmountMinor: card || null,
       creditDueMinor: credit || null,
-    }).then(q => setQuote(q)).catch(e => {
-       // Silent fail for quote
+    }).then(q => {
+      if (seq === quoteSequenceRef.current) {
+        setQuote(q);
+        setQuoteState('ready');
+      }
+    }).catch(e => {
+      if (seq === quoteSequenceRef.current) {
+        setQuoteState('error');
+        setQuote(null);
+      }
     });
-  }, [deliverOpen, unrepairableOpen, deliverForm.finalCashAmount, deliverForm.finalCardAmount, deliverForm.creditDue, detail.id]);
+  }, [deliverOpen, unrepairableOpen, desktopEnabled, deliverForm.finalCashAmount, deliverForm.finalCardAmount, deliverForm.creditDue, detail.id]);
 
   const authTotal = authoritativeTotalMinor(detail);
   const netCash = detail.netCashAdvanceMinor ?? 0;
@@ -276,6 +386,7 @@ export function RepairPaymentsSettlementView({
   };
 
   const handleUnrepairable = async () => {
+    if (!desktopEnabled) return;
     setDeliverErrors({});
     const result = validateDeliverRepairForm(deliverForm);
     if (!result.valid) {
@@ -307,6 +418,7 @@ export function RepairPaymentsSettlementView({
   };
 
   const handleDeliver = async () => {
+    if (!desktopEnabled) return;
     setDeliverErrors({});
     const result = validateDeliverRepairForm(deliverForm);
     if (!result.valid) {
@@ -576,7 +688,7 @@ export function RepairPaymentsSettlementView({
 
           <div className="flex justify-end gap-2 pt-4">
             <Button variant="secondary" onClick={() => setDeliverOpen(false)} disabled={busy}>Close</Button>
-            <Button variant="primary" onClick={handleDeliver} disabled={busy || (!quote?.canDeliver && desktopEnabled)}>Confirm Delivery</Button>
+            <Button variant="primary" onClick={handleDeliver} disabled={!desktopEnabled || busy || quoteState === 'loading' || quoteState === 'error' || !quote?.canDeliver}>Confirm Delivery</Button>
           </div>
         </div>
       </Dialog>
@@ -620,7 +732,7 @@ export function RepairPaymentsSettlementView({
 
           <div className="flex justify-end gap-2 pt-4">
             <Button variant="secondary" onClick={() => setUnrepairableOpen(false)} disabled={busy}>Close</Button>
-            <Button variant="danger" onClick={handleUnrepairable} disabled={busy}>Confirm Unrepairable</Button>
+            <Button variant="danger" onClick={handleUnrepairable} disabled={!desktopEnabled || busy || quoteState === 'loading' || quoteState === 'error'}>Confirm Unrepairable</Button>
           </div>
         </div>
       </Dialog>

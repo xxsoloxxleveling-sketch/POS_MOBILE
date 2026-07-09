@@ -179,6 +179,64 @@ export interface RepairDocument {
   createdAt: string;
 }
 
+export interface StoreSnapshot {
+  storeName: string;
+  storeAddress: string | null;
+  storePhone: string | null;
+  storeEmail: string | null;
+  storeWebsite: string | null;
+  taxRegistrationNumber: string | null;
+  receiptHeader: string | null;
+  receiptFooter: string | null;
+}
+
+export interface CustomerSnapshot {
+  id: number;
+  fullName: string;
+  phone: string | null;
+  email: string | null;
+  companyName: string | null;
+}
+
+export interface DeviceSnapshot {
+  brand: string;
+  model: string;
+  color: string | null;
+  imeiSerial: string | null;
+}
+
+export interface RepairPaymentBreakdown {
+  grossCashAdvanceMinor: number;
+  grossCardAdvanceMinor: number;
+  cashAdvanceRefundMinor: number;
+  cardAdvanceRefundMinor: number;
+  netCashAdvanceMinor: number;
+  netCardAdvanceMinor: number;
+}
+
+export interface RepairReceiptSnapshotV1 {
+  version: number;
+  documentKind: string;
+  repairId: number;
+  repairNumber: string;
+  terminalStatus: string;
+  approvedRevisionId: number;
+  storeSnapshot: StoreSnapshot | null;
+  customerSnapshot: CustomerSnapshot | null;
+  deviceSnapshot: DeviceSnapshot;
+  reportedFault: string;
+  technicalOutcome: string | null;
+  approvedLaborLines: RepairLaborLine[];
+  approvedPartLines: RepairPartLine[];
+  totals: RepairQuote;
+  paymentBreakdown: RepairPaymentBreakdown;
+  cashierLabel: string | null;
+  technicianLabel: string | null;
+  createdAt: string;
+  deliveredAt: string | null;
+  finalizedAt: string;
+}
+
 export interface RepairDetail extends RepairJob {
   estimates: RepairEstimateRevision[];
   labor: RepairLaborLine[];
@@ -309,6 +367,10 @@ export interface RepairSettlementQuoteRequest {
 
 export interface RepairSettlementQuoteResponse {
   finalGrandTotalMinor: number;
+  grossCashAdvanceMinor: number;
+  grossCardAdvanceMinor: number;
+  cashAdvanceRefundMinor: number;
+  cardAdvanceRefundMinor: number;
   netCashAdvanceMinor: number;
   netCardAdvanceMinor: number;
   netAdvanceMinor: number;

@@ -211,6 +211,10 @@ pub struct RepairDetail {
     pub part_events: Vec<RepairPartEvent>,
     pub status_history: Vec<RepairStatusHistory>,
     pub documents: Vec<RepairDocument>,
+    pub gross_cash_advance_minor: i64,
+    pub gross_card_advance_minor: i64,
+    pub cash_advance_refund_minor: i64,
+    pub card_advance_refund_minor: i64,
     pub net_cash_advance_minor: i64,
     pub net_card_advance_minor: i64,
 }
@@ -394,6 +398,10 @@ pub struct RepairSettlementQuoteRequest {
 #[serde(rename_all = "camelCase")]
 pub struct RepairSettlementQuoteResponse {
     pub final_grand_total_minor: i64,
+    pub gross_cash_advance_minor: i64,
+    pub gross_card_advance_minor: i64,
+    pub cash_advance_refund_minor: i64,
+    pub card_advance_refund_minor: i64,
     pub net_cash_advance_minor: i64,
     pub net_card_advance_minor: i64,
     pub net_advance_minor: i64,
@@ -422,8 +430,54 @@ pub struct DeliverRepairRequest {
     pub note: Option<String>,
 }
 
-#[derive(Debug, Clone, FromRow)]
-struct StoreSnapshot {
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeviceSnapshot {
+    pub brand: String,
+    pub model: String,
+    pub color: Option<String>,
+    pub imei_serial: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepairPaymentBreakdown {
+    pub gross_cash_advance_minor: i64,
+    pub gross_card_advance_minor: i64,
+    pub cash_advance_refund_minor: i64,
+    pub card_advance_refund_minor: i64,
+    pub net_cash_advance_minor: i64,
+    pub net_card_advance_minor: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepairReceiptSnapshotV1 {
+    pub version: i64,
+    pub document_kind: String,
+    pub repair_id: i64,
+    pub repair_number: String,
+    pub terminal_status: String,
+    pub approved_revision_id: i64,
+    pub store_snapshot: Option<StoreSnapshot>,
+    pub customer_snapshot: Option<CustomerSnapshot>,
+    pub device_snapshot: DeviceSnapshot,
+    pub reported_fault: String,
+    pub technical_outcome: Option<String>,
+    pub approved_labor_lines: Vec<RepairLaborLine>,
+    pub approved_part_lines: Vec<RepairPartLine>,
+    pub totals: RepairQuote,
+    pub payment_breakdown: RepairPaymentBreakdown,
+    pub cashier_label: Option<String>,
+    pub technician_label: Option<String>,
+    pub created_at: String,
+    pub delivered_at: Option<String>,
+    pub finalized_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct StoreSnapshot {
     store_name: String,
     currency_code: String,
     tax_enabled: bool,
@@ -431,8 +485,9 @@ struct StoreSnapshot {
     receipt_footer: Option<String>,
 }
 
-#[derive(Debug, Clone, FromRow)]
-struct CustomerSnapshot {
+#[derive(Debug, Clone, Serialize, FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct CustomerSnapshot {
     id: i64,
     name: String,
     phone: Option<String>,
@@ -739,7 +794,7 @@ impl Database {
         .await
         .map_err(|e| map_read_error("repair_status_history", e))?;
         let documents = self.fetch_documents(self.pool(), id).await?;
-        let (cash, card) = self.net_advances(self.pool(), id).await?;
+        let br = self.payment_breakdown(self.pool(), id).await?;
         Ok(RepairDetail {
             row,
             estimates,
@@ -749,8 +804,12 @@ impl Database {
             part_events,
             status_history,
             documents,
-            net_cash_advance_minor: cash,
-            net_card_advance_minor: card,
+            gross_cash_advance_minor: br.gross_cash_advance_minor,
+            gross_card_advance_minor: br.gross_card_advance_minor,
+            cash_advance_refund_minor: br.cash_advance_refund_minor,
+            card_advance_refund_minor: br.card_advance_refund_minor,
+            net_cash_advance_minor: br.net_cash_advance_minor,
+            net_card_advance_minor: br.net_card_advance_minor,
         })
     }
 
@@ -1644,23 +1703,25 @@ impl Database {
 
     fn calculate_repair_settlement(
         grand_total_minor: i64,
-        net_cash_advance_minor: i64,
-        net_card_advance_minor: i64,
+        payment_breakdown: &RepairPaymentBreakdown,
         final_cash_minor: i64,
         final_card_minor: i64,
         credit_due_minor: i64,
     ) -> AppResult<RepairSettlementQuoteResponse> {
-        let net_advance_minor = checked_add(net_cash_advance_minor, net_card_advance_minor)?;
+        let net_advance_minor = checked_add(
+            payment_breakdown.net_cash_advance_minor,
+            payment_breakdown.net_card_advance_minor,
+        )?;
 
-        let total_card = checked_add(net_card_advance_minor, final_card_minor)?;
+        let total_card = checked_add(payment_breakdown.net_card_advance_minor, final_card_minor)?;
         let mut required_advance_card_refund_minor = 0;
         let mut final_card_excess_minor = 0;
 
         let card_applied = if total_card > grand_total_minor {
             let excess = checked_sub(total_card, grand_total_minor)?;
-            if net_card_advance_minor > grand_total_minor {
+            if payment_breakdown.net_card_advance_minor > grand_total_minor {
                 required_advance_card_refund_minor =
-                    checked_sub(net_card_advance_minor, grand_total_minor)?;
+                    checked_sub(payment_breakdown.net_card_advance_minor, grand_total_minor)?;
                 final_card_excess_minor = final_card_minor;
             } else {
                 final_card_excess_minor = excess;
@@ -1672,7 +1733,7 @@ impl Database {
 
         let remaining_after_card = checked_sub(grand_total_minor, card_applied)?;
 
-        let total_cash = checked_add(net_cash_advance_minor, final_cash_minor)?;
+        let total_cash = checked_add(payment_breakdown.net_cash_advance_minor, final_cash_minor)?;
 
         let mut change_due_minor = 0;
         let cash_applied = if total_cash > remaining_after_card {
@@ -1705,8 +1766,12 @@ impl Database {
 
         Ok(RepairSettlementQuoteResponse {
             final_grand_total_minor: grand_total_minor,
-            net_cash_advance_minor,
-            net_card_advance_minor,
+            gross_cash_advance_minor: payment_breakdown.gross_cash_advance_minor,
+            gross_card_advance_minor: payment_breakdown.gross_card_advance_minor,
+            cash_advance_refund_minor: payment_breakdown.cash_advance_refund_minor,
+            card_advance_refund_minor: payment_breakdown.card_advance_refund_minor,
+            net_cash_advance_minor: payment_breakdown.net_cash_advance_minor,
+            net_card_advance_minor: payment_breakdown.net_card_advance_minor,
             net_advance_minor,
             final_cash_minor,
             final_card_minor,
@@ -1733,20 +1798,13 @@ impl Database {
         let _row = self.fetch_repair_row(&mut *tx, request.repair_id).await?;
 
         let final_totals = self.final_totals(&mut tx, request.repair_id, false).await?;
-        let (adv_cash, adv_card) = self.net_advances(&mut *tx, request.repair_id).await?;
+        let br = self.payment_breakdown(&mut *tx, request.repair_id).await?;
 
         let cash = request.final_cash_amount_minor.unwrap_or(0);
         let card = request.final_card_amount_minor.unwrap_or(0);
         let credit = request.credit_due_minor.unwrap_or(0);
 
-        Self::calculate_repair_settlement(
-            final_totals.grand_total_minor,
-            adv_cash,
-            adv_card,
-            cash,
-            card,
-            credit,
-        )
+        Self::calculate_repair_settlement(final_totals.grand_total_minor, &br, cash, card, credit)
     }
 
     pub async fn deliver_repair(&self, request: &DeliverRepairRequest) -> AppResult<RepairDetail> {
@@ -1772,11 +1830,10 @@ impl Database {
         let card = request.final_card_amount_minor.unwrap_or(0);
         let credit = request.credit_due_minor.unwrap_or(0);
         self.validate_money_inputs(cash, card, request.final_card_reference.as_deref(), true)?;
-        let (adv_cash, adv_card) = self.net_advances(&mut *tx, request.repair_id).await?;
+        let br = self.payment_breakdown(&mut *tx, request.repair_id).await?;
         let quote = Self::calculate_repair_settlement(
             final_totals.grand_total_minor,
-            adv_cash,
-            adv_card,
+            &br,
             cash,
             card,
             credit,
@@ -1784,8 +1841,10 @@ impl Database {
         if !quote.can_deliver {
             return Err(AppError::payment_mismatch());
         }
-        let cash_card_paid =
-            checked_add(checked_add(adv_cash, adv_card)?, checked_add(cash, card)?)?;
+        let cash_card_paid = checked_add(
+            checked_add(br.net_cash_advance_minor, br.net_card_advance_minor)?,
+            checked_add(cash, card)?,
+        )?;
         let change = quote.change_due_minor;
         let op_id = self
             .insert_operation(
@@ -1850,13 +1909,25 @@ impl Database {
             request.actor_label.as_deref(),
         )
         .await?;
+        let final_br = self.payment_breakdown(&mut *tx, request.repair_id).await?;
+        let snapshot_json = self
+            .build_receipt_snapshot(
+                &mut tx,
+                request.repair_id,
+                &row,
+                &final_totals,
+                &final_br,
+                "delivered",
+                request.cashier_label.clone(),
+            )
+            .await?;
         self.insert_document(
             &mut tx,
             request.repair_id,
             "final_receipt",
             1,
             Some(op_id),
-            &serde_json::to_string(&final_totals).map_err(|_| AppError::internal())?,
+            &snapshot_json,
         )
         .await?;
         tx.commit().await.map_err(|_| AppError::internal())?;
@@ -1958,9 +2029,11 @@ impl Database {
         let card = request.final_card_amount_minor.unwrap_or(0);
         let credit = request.credit_due_minor.unwrap_or(0);
         self.validate_money_inputs(cash, card, request.final_card_reference.as_deref(), true)?;
-        let (adv_cash, adv_card) = self.net_advances(&mut *tx, request.repair_id).await?;
-        let cash_card_paid =
-            checked_add(checked_add(adv_cash, adv_card)?, checked_add(cash, card)?)?;
+        let br = self.payment_breakdown(&mut *tx, request.repair_id).await?;
+        let cash_card_paid = checked_add(
+            checked_add(br.net_cash_advance_minor, br.net_card_advance_minor)?,
+            checked_add(cash, card)?,
+        )?;
         let change = if credit > 0 {
             if checked_add(cash_card_paid, credit)? != final_totals.grand_total_minor {
                 return Err(AppError::payment_mismatch());
@@ -2032,13 +2105,25 @@ impl Database {
             request.actor_label.as_deref(),
         )
         .await?;
+        let final_br = self.payment_breakdown(&mut *tx, request.repair_id).await?;
+        let snapshot_json = self
+            .build_receipt_snapshot(
+                &mut tx,
+                request.repair_id,
+                &row,
+                &final_totals,
+                &final_br,
+                "unrepairable",
+                request.cashier_label.clone(),
+            )
+            .await?;
         self.insert_document(
             &mut tx,
             request.repair_id,
             "unrepairable",
             1,
             Some(op_id),
-            &serde_json::to_string(&final_totals).map_err(|_| AppError::internal())?,
+            &snapshot_json,
         )
         .await?;
         tx.commit().await.map_err(|_| AppError::internal())?;
@@ -2490,21 +2575,46 @@ impl Database {
         .map_err(|e| map_read_error("customer_credit_ledger", e))
     }
 
-    async fn net_advances<'e, E>(&self, executor: E, repair_id: i64) -> AppResult<(i64, i64)>
+    async fn payment_breakdown<'e, E>(
+        &self,
+        executor: E,
+        repair_id: i64,
+    ) -> AppResult<RepairPaymentBreakdown>
     where
         E: sqlx::Executor<'e, Database = Sqlite>,
     {
-        let (cash, card): (i64, i64) = sqlx::query_as(
+        let (gcash, gcard, rcash, rcard): (i64, i64, i64, i64) = sqlx::query_as(
             "SELECT \
-             COALESCE(SUM(CASE WHEN event_type = 'advance_payment' THEN cash_amount_minor WHEN event_type = 'advance_refund' THEN -cash_amount_minor ELSE 0 END), 0), \
-             COALESCE(SUM(CASE WHEN event_type = 'advance_payment' THEN card_amount_minor WHEN event_type = 'advance_refund' THEN -card_amount_minor ELSE 0 END), 0) \
+             COALESCE(SUM(CASE WHEN event_type = 'advance_payment' THEN cash_amount_minor ELSE 0 END), 0), \
+             COALESCE(SUM(CASE WHEN event_type = 'advance_payment' THEN card_amount_minor ELSE 0 END), 0), \
+             COALESCE(SUM(CASE WHEN event_type = 'advance_refund' THEN cash_amount_minor ELSE 0 END), 0), \
+             COALESCE(SUM(CASE WHEN event_type = 'advance_refund' THEN card_amount_minor ELSE 0 END), 0) \
              FROM repair_payment_events WHERE repair_id = ? AND stage = 'advance'",
         )
         .bind(repair_id)
         .fetch_one(executor)
         .await
         .map_err(|e| map_read_error("repair_payment_events", e))?;
-        Ok((cash, card))
+
+        let net_cash = gcash.saturating_sub(rcash);
+        let net_card = gcard.saturating_sub(rcard);
+
+        Ok(RepairPaymentBreakdown {
+            gross_cash_advance_minor: gcash,
+            gross_card_advance_minor: gcard,
+            cash_advance_refund_minor: rcash,
+            card_advance_refund_minor: rcard,
+            net_cash_advance_minor: net_cash,
+            net_card_advance_minor: net_card,
+        })
+    }
+
+    async fn net_advances<'e, E>(&self, executor: E, repair_id: i64) -> AppResult<(i64, i64)>
+    where
+        E: sqlx::Executor<'e, Database = Sqlite>,
+    {
+        let br = self.payment_breakdown(executor, repair_id).await?;
+        Ok((br.net_cash_advance_minor, br.net_card_advance_minor))
     }
 
     async fn has_unrestored_consumption<'e, E>(
@@ -2609,6 +2719,77 @@ impl Database {
         .await
         .map_err(|e| map_write_error("repair_status_history", e))?;
         Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn build_receipt_snapshot(
+        &self,
+        tx: &mut sqlx::Transaction<'_, Sqlite>,
+        repair_id: i64,
+        repair_row: &RepairJobRow,
+        final_totals: &RepairQuote,
+        payment_breakdown: &RepairPaymentBreakdown,
+        terminal_status: &str,
+        cashier_label: Option<String>,
+    ) -> AppResult<String> {
+        let now_str: String = sqlx::query_scalar("SELECT strftime('%Y-%m-%dT%H:%M:%SZ', 'now')")
+            .fetch_one(&mut **tx)
+            .await
+            .unwrap_or_default();
+        let store_snapshot = self.repair_store_snapshot(&mut **tx).await.ok();
+        let customer_snapshot = self
+            .customer_snapshot(&mut **tx, repair_row.customer_id)
+            .await
+            .ok();
+
+        let all_labor = self.fetch_labor_lines(&mut **tx, repair_id).await?;
+        let all_parts = self.fetch_part_lines(&mut **tx, repair_id).await?;
+
+        let approved_labor_lines = all_labor
+            .into_iter()
+            .filter(|l| l.estimate_revision == final_totals.revision_number)
+            .collect();
+        let approved_part_lines = all_parts
+            .into_iter()
+            .filter(|l| l.estimate_revision == final_totals.revision_number)
+            .collect();
+
+        let snapshot = RepairReceiptSnapshotV1 {
+            version: 1,
+            document_kind: if terminal_status == "unrepairable" {
+                "unrepairable".to_string()
+            } else {
+                "final_receipt".to_string()
+            },
+            repair_id,
+            repair_number: repair_row.repair_number.clone(),
+            terminal_status: terminal_status.to_string(),
+            approved_revision_id: final_totals.revision_number,
+            store_snapshot,
+            customer_snapshot,
+            device_snapshot: DeviceSnapshot {
+                brand: repair_row.device_brand.clone(),
+                model: repair_row.device_model.clone(),
+                color: repair_row.device_color.clone(),
+                imei_serial: repair_row.imei_serial.clone(),
+            },
+            reported_fault: repair_row.reported_fault.clone(),
+            technical_outcome: repair_row.diagnosis.clone(), // using diagnosis as technical outcome
+            approved_labor_lines,
+            approved_part_lines,
+            totals: final_totals.clone(),
+            payment_breakdown: payment_breakdown.clone(),
+            cashier_label,
+            technician_label: repair_row.technician_label_snapshot.clone(),
+            created_at: repair_row.created_at.clone(),
+            delivered_at: if terminal_status == "delivered" {
+                Some(now_str.clone())
+            } else {
+                None
+            },
+            finalized_at: now_str.clone(), // we will replace this string below
+        };
+        serde_json::to_string(&snapshot).map_err(|_| AppError::internal())
     }
 
     async fn insert_operation(
