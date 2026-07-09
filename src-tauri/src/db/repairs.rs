@@ -1011,22 +1011,55 @@ impl Database {
         let actor = request.actor_label.clone();
         self.operation_once("reject_estimate", request, |db, tx, repair_id| {
             Box::pin(async move {
-                db.transition(
-                    tx,
-                    repair_id,
-                    &["awaiting_approval"],
-                    "estimate_rejected",
-                    note.as_deref(),
-                    actor.as_deref(),
+                let row = db.fetch_repair_row(&mut **tx, repair_id).await?;
+                if row.status != "awaiting_approval" {
+                    return Err(AppError::invalid_state());
+                }
+                let revision = row
+                    .current_estimate_revision
+                    .ok_or_else(AppError::invalid_state)?;
+                let revision_affected = sqlx::query(
+                    "UPDATE repair_estimate_revisions SET status = 'rejected' \
+                     WHERE repair_id = ? AND revision_number = ? AND status = 'draft'",
                 )
-                .await?;
-                sqlx::query(&format!(
-                    "UPDATE repair_jobs SET estimate_rejected_at = {NOW}, updated_at = {NOW} WHERE id = ?",
+                .bind(repair_id)
+                .bind(revision)
+                .execute(&mut **tx)
+                .await
+                .map_err(|e| map_write_error("repair_estimate_revisions", e))?
+                .rows_affected();
+                if revision_affected != 1 {
+                    return Err(AppError::conflict());
+                }
+                let repair_affected = sqlx::query(&format!(
+                    "UPDATE repair_jobs SET status = 'estimate_rejected', estimate_rejected_at = {NOW}, updated_at = {NOW} \
+                     WHERE id = ? AND status = 'awaiting_approval'",
                 ))
                 .bind(repair_id)
                 .execute(&mut **tx)
                 .await
                 .map_err(|e| map_write_error("repair_jobs", e))?;
+                if repair_affected.rows_affected() != 1 {
+                    return Err(AppError::conflict());
+                }
+                db.insert_history(
+                    tx,
+                    repair_id,
+                    Some("awaiting_approval"),
+                    "estimate_rejected",
+                    note.as_deref(),
+                    actor.as_deref(),
+                )
+                .await?;
+                db.insert_document(
+                    tx,
+                    repair_id,
+                    "estimate",
+                    revision,
+                    None,
+                    &format!(r#"{{"documentType":"estimate_rejection","revision":{revision}}}"#),
+                )
+                .await?;
                 Ok(())
             })
         })
@@ -1686,22 +1719,27 @@ impl Database {
                 {
                     return Err(AppError::invalid_state());
                 }
-                db.transition(
+                let affected = sqlx::query(&format!(
+                    "UPDATE repair_jobs SET status = 'cancelled', cancelled_at = {NOW}, updated_at = {NOW} \
+                     WHERE id = ? AND status IN ('received', 'diagnosing', 'awaiting_approval', 'approved', 'in_progress', 'awaiting_part')",
+                ))
+                .bind(repair_id)
+                .execute(&mut **tx)
+                .await
+                .map_err(|e| map_write_error("repair_jobs", e))?
+                .rows_affected();
+                if affected != 1 {
+                    return Err(AppError::conflict());
+                }
+                db.insert_history(
                     tx,
                     repair_id,
-                    &[&row.status],
+                    Some(&row.status),
                     "cancelled",
                     note.as_deref(),
                     actor.as_deref(),
                 )
                 .await?;
-                sqlx::query(&format!(
-                    "UPDATE repair_jobs SET cancelled_at = {NOW}, updated_at = {NOW} WHERE id = ?",
-                ))
-                .bind(repair_id)
-                .execute(&mut **tx)
-                .await
-                .map_err(|e| map_write_error("repair_jobs", e))?;
                 db.insert_document(
                     tx,
                     repair_id,
@@ -2761,6 +2799,143 @@ mod tests {
         .unwrap()
     }
 
+    async fn awaiting_approval_repair(db: &Database, customer_id: i64, key: &str) -> RepairDetail {
+        let repair = db
+            .create_repair(&create_req(customer_id, &format!("create-{key}")))
+            .await
+            .unwrap();
+        db.change_repair_progress_status(&ProgressStatusRequest {
+            repair_id: repair.row.id,
+            status: "diagnosing".to_string(),
+            actor_label: None,
+            note: None,
+        })
+        .await
+        .unwrap();
+        db.change_repair_progress_status(&ProgressStatusRequest {
+            repair_id: repair.row.id,
+            status: "awaiting_approval".to_string(),
+            actor_label: None,
+            note: None,
+        })
+        .await
+        .unwrap()
+    }
+
+    async fn repair_in_status(
+        db: &Database,
+        customer_id: i64,
+        status: &str,
+        key: &str,
+    ) -> RepairDetail {
+        let repair = db
+            .create_repair(&create_req(customer_id, &format!("create-{key}")))
+            .await
+            .unwrap();
+        match status {
+            "received" => repair,
+            "diagnosing" => db
+                .change_repair_progress_status(&ProgressStatusRequest {
+                    repair_id: repair.row.id,
+                    status: "diagnosing".to_string(),
+                    actor_label: None,
+                    note: None,
+                })
+                .await
+                .unwrap(),
+            "awaiting_approval" => {
+                db.change_repair_progress_status(&ProgressStatusRequest {
+                    repair_id: repair.row.id,
+                    status: "diagnosing".to_string(),
+                    actor_label: None,
+                    note: None,
+                })
+                .await
+                .unwrap();
+                db.change_repair_progress_status(&ProgressStatusRequest {
+                    repair_id: repair.row.id,
+                    status: "awaiting_approval".to_string(),
+                    actor_label: None,
+                    note: None,
+                })
+                .await
+                .unwrap()
+            }
+            "approved" | "in_progress" | "awaiting_part" | "ready" => {
+                let mut detail = awaiting_approval_repair(db, customer_id, key).await;
+                db.upsert_repair_labor_line(&UpsertRepairLaborLineRequest {
+                    repair_id: detail.row.id,
+                    line_id: None,
+                    line_number: 1,
+                    description: "Diagnostic".to_string(),
+                    quantity_units: 1,
+                    unit_price_minor: 500,
+                    line_discount_minor: None,
+                })
+                .await
+                .unwrap();
+                detail = db
+                    .approve_repair_estimate(&OperationRequest {
+                        repair_id: detail.row.id,
+                        idempotency_key: format!("approve-{key}"),
+                        actor_label: None,
+                        note: None,
+                    })
+                    .await
+                    .unwrap();
+                match status {
+                    "approved" => detail,
+                    "in_progress" => db
+                        .change_repair_progress_status(&ProgressStatusRequest {
+                            repair_id: detail.row.id,
+                            status: "in_progress".to_string(),
+                            actor_label: None,
+                            note: None,
+                        })
+                        .await
+                        .unwrap(),
+                    "awaiting_part" => db
+                        .change_repair_progress_status(&ProgressStatusRequest {
+                            repair_id: detail.row.id,
+                            status: "awaiting_part".to_string(),
+                            actor_label: None,
+                            note: None,
+                        })
+                        .await
+                        .unwrap(),
+                    "ready" => {
+                        db.change_repair_progress_status(&ProgressStatusRequest {
+                            repair_id: detail.row.id,
+                            status: "in_progress".to_string(),
+                            actor_label: None,
+                            note: None,
+                        })
+                        .await
+                        .unwrap();
+                        db.change_repair_progress_status(&ProgressStatusRequest {
+                            repair_id: detail.row.id,
+                            status: "ready".to_string(),
+                            actor_label: None,
+                            note: None,
+                        })
+                        .await
+                        .unwrap()
+                    }
+                    _ => unreachable!(),
+                }
+            }
+            _ => unreachable!("unsupported test status"),
+        }
+    }
+
+    async fn count_for(db: &Database, sql: &str, repair_id: i64) -> i64 {
+        sqlx::query_scalar::<_, i64>(sql)
+            .bind(repair_id)
+            .fetch_one(db.pool())
+            .await
+            .unwrap()
+    }
+
     #[tokio::test]
     async fn repair_tables_exist_and_ledger_accepts_repair_source() {
         let (_dir, db) = fresh_db().await;
@@ -3019,5 +3194,562 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(qty, 5);
+    }
+
+    #[tokio::test]
+    async fn cancel_repair_writes_status_and_timestamp_atomically_from_received() {
+        let (_dir, db) = fresh_db().await;
+        let customer_id = customer(&db, "Cancel Received", None).await;
+        let repair = repair_in_status(&db, customer_id, "received", "cancel-received").await;
+
+        let cancelled = db
+            .cancel_repair(&OperationRequest {
+                repair_id: repair.row.id,
+                idempotency_key: "cancel-received".to_string(),
+                actor_label: Some("Counter".to_string()),
+                note: Some("Customer cancelled".to_string()),
+            })
+            .await
+            .unwrap();
+
+        assert_eq!(cancelled.row.status, "cancelled");
+        assert!(cancelled.row.cancelled_at.is_some());
+        assert_eq!(
+            cancelled.row.cancelled_at.as_deref(),
+            Some(cancelled.row.updated_at.as_str())
+        );
+        assert_eq!(
+            count_for(
+                &db,
+                "SELECT COUNT(*) FROM repair_status_history WHERE repair_id = ? AND new_status = 'cancelled'",
+                repair.row.id
+            )
+            .await,
+            1
+        );
+        assert_eq!(
+            count_for(
+                &db,
+                "SELECT COUNT(*) FROM repair_documents WHERE repair_id = ? AND document_type = 'cancellation'",
+                repair.row.id
+            )
+            .await,
+            1
+        );
+    }
+
+    #[tokio::test]
+    async fn cancel_repair_succeeds_from_every_permitted_state() {
+        for status in [
+            "received",
+            "diagnosing",
+            "awaiting_approval",
+            "approved",
+            "in_progress",
+            "awaiting_part",
+        ] {
+            let (_dir, db) = fresh_db().await;
+            let customer_id = customer(&db, &format!("Cancel {status}"), None).await;
+            let repair = repair_in_status(&db, customer_id, status, status).await;
+
+            let cancelled = db
+                .cancel_repair(&OperationRequest {
+                    repair_id: repair.row.id,
+                    idempotency_key: format!("cancel-{status}"),
+                    actor_label: None,
+                    note: Some(format!("Cancel from {status}")),
+                })
+                .await
+                .unwrap();
+
+            assert_eq!(cancelled.row.status, "cancelled");
+            assert!(cancelled.row.cancelled_at.is_some(), "{status}");
+            assert_eq!(
+                cancelled
+                    .status_history
+                    .iter()
+                    .filter(|row| row.new_status == "cancelled")
+                    .count(),
+                1,
+                "{status}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn status_only_cancel_update_is_rejected_by_terminal_check() {
+        let (_dir, db) = fresh_db().await;
+        let customer_id = customer(&db, "Cancel Check", None).await;
+        let repair = repair_in_status(&db, customer_id, "received", "cancel-check").await;
+
+        let result = sqlx::query("UPDATE repair_jobs SET status = 'cancelled' WHERE id = ?")
+            .bind(repair.row.id)
+            .execute(db.pool())
+            .await;
+
+        assert!(result.is_err());
+        let row = db.get_repair(repair.row.id).await.unwrap();
+        assert_eq!(row.row.status, "received");
+        assert!(row.row.cancelled_at.is_none());
+    }
+
+    #[tokio::test]
+    async fn cancel_repair_idempotency_and_changed_intent_are_safe() {
+        let (_dir, db) = fresh_db().await;
+        let customer_id = customer(&db, "Cancel Idempotency", None).await;
+        let repair = repair_in_status(&db, customer_id, "diagnosing", "cancel-idem").await;
+        let request = OperationRequest {
+            repair_id: repair.row.id,
+            idempotency_key: "cancel-idem".to_string(),
+            actor_label: Some("Counter".to_string()),
+            note: Some("Customer changed mind".to_string()),
+        };
+
+        db.cancel_repair(&request).await.unwrap();
+        db.cancel_repair(&request).await.unwrap();
+
+        assert_eq!(
+            count_for(
+                &db,
+                "SELECT COUNT(*) FROM repair_operations WHERE repair_id = ? AND operation_type = 'cancel'",
+                repair.row.id
+            )
+            .await,
+            1
+        );
+        assert_eq!(
+            count_for(
+                &db,
+                "SELECT COUNT(*) FROM repair_status_history WHERE repair_id = ? AND new_status = 'cancelled'",
+                repair.row.id
+            )
+            .await,
+            1
+        );
+        assert_eq!(
+            count_for(
+                &db,
+                "SELECT COUNT(*) FROM repair_documents WHERE repair_id = ? AND document_type = 'cancellation'",
+                repair.row.id
+            )
+            .await,
+            1
+        );
+
+        let changed = OperationRequest {
+            note: Some("Different reason".to_string()),
+            ..request
+        };
+        let err = db.cancel_repair(&changed).await.expect_err("conflict");
+        assert_eq!(err.code, "conflict");
+    }
+
+    #[tokio::test]
+    async fn cancel_repair_invalid_source_status_changes_nothing() {
+        let (_dir, db) = fresh_db().await;
+        let customer_id = customer(&db, "Cancel Invalid", None).await;
+        let repair = repair_in_status(&db, customer_id, "ready", "cancel-invalid").await;
+
+        let err = db
+            .cancel_repair(&OperationRequest {
+                repair_id: repair.row.id,
+                idempotency_key: "cancel-invalid".to_string(),
+                actor_label: None,
+                note: Some("Not allowed".to_string()),
+            })
+            .await
+            .expect_err("invalid state");
+
+        assert_eq!(err.code, "invalid_state");
+        let unchanged = db.get_repair(repair.row.id).await.unwrap();
+        assert_eq!(unchanged.row.status, "ready");
+        assert!(unchanged.row.cancelled_at.is_none());
+        assert_eq!(
+            count_for(
+                &db,
+                "SELECT COUNT(*) FROM repair_documents WHERE repair_id = ? AND document_type = 'cancellation'",
+                repair.row.id
+            )
+            .await,
+            0
+        );
+    }
+
+    #[tokio::test]
+    async fn cancel_repair_unresolved_deposits_and_consumed_parts_still_block() {
+        let (_dir, db) = fresh_db().await;
+        let customer_id = customer(&db, "Cancel Blocks", None).await;
+        let deposit_repair = repair_in_status(&db, customer_id, "approved", "cancel-deposit").await;
+        db.record_repair_advance_payment(&RepairMoneyEventRequest {
+            repair_id: deposit_repair.row.id,
+            idempotency_key: "advance-cancel-block".to_string(),
+            cash_amount_minor: Some(100),
+            card_amount_minor: None,
+            card_reference: None,
+            reason: None,
+        })
+        .await
+        .unwrap();
+        let err = db
+            .cancel_repair(&OperationRequest {
+                repair_id: deposit_repair.row.id,
+                idempotency_key: "cancel-deposit".to_string(),
+                actor_label: None,
+                note: Some("Deposit unresolved".to_string()),
+            })
+            .await
+            .expect_err("deposit blocks");
+        assert_eq!(err.code, "invalid_state");
+        assert_eq!(
+            db.get_repair(deposit_repair.row.id)
+                .await
+                .unwrap()
+                .row
+                .status,
+            "approved"
+        );
+
+        let item_id = item(&db, "BLOCK-PART", 1000, 400, 3).await;
+        let part_repair =
+            repair_in_status(&db, customer_id, "awaiting_approval", "cancel-part").await;
+        db.upsert_repair_part(&UpsertRepairPartRequest {
+            repair_id: part_repair.row.id,
+            line_id: None,
+            line_number: 1,
+            item_id: Some(item_id),
+            item_name: None,
+            requested_quantity: 1,
+            unit_selling_price_minor: Some(1200),
+            line_discount_minor: None,
+        })
+        .await
+        .unwrap();
+        db.approve_repair_estimate(&OperationRequest {
+            repair_id: part_repair.row.id,
+            idempotency_key: "approve-cancel-part".to_string(),
+            actor_label: None,
+            note: None,
+        })
+        .await
+        .unwrap();
+        db.change_repair_progress_status(&ProgressStatusRequest {
+            repair_id: part_repair.row.id,
+            status: "in_progress".to_string(),
+            actor_label: None,
+            note: None,
+        })
+        .await
+        .unwrap();
+        let part_id: i64 = sqlx::query_scalar("SELECT id FROM repair_parts WHERE repair_id = ?")
+            .bind(part_repair.row.id)
+            .fetch_one(db.pool())
+            .await
+            .unwrap();
+        db.consume_repair_part(&ConsumeRepairPartRequest {
+            repair_id: part_repair.row.id,
+            repair_part_id: part_id,
+            quantity: 1,
+            idempotency_key: "consume-cancel-block".to_string(),
+        })
+        .await
+        .unwrap();
+
+        let err = db
+            .cancel_repair(&OperationRequest {
+                repair_id: part_repair.row.id,
+                idempotency_key: "cancel-consumed".to_string(),
+                actor_label: None,
+                note: Some("Part unresolved".to_string()),
+            })
+            .await
+            .expect_err("consumed part blocks");
+        assert_eq!(err.code, "invalid_state");
+        assert_eq!(
+            db.get_repair(part_repair.row.id).await.unwrap().row.status,
+            "in_progress"
+        );
+    }
+
+    #[tokio::test]
+    async fn reject_estimate_atomically_rejects_current_draft_and_documents_once() {
+        let (_dir, db) = fresh_db().await;
+        let customer_id = customer(&db, "Reject Success", None).await;
+        let repair = awaiting_approval_repair(&db, customer_id, "reject-success").await;
+        let revision = repair.row.current_estimate_revision.unwrap();
+
+        let rejected = db
+            .reject_repair_estimate(&OperationRequest {
+                repair_id: repair.row.id,
+                idempotency_key: "reject-success".to_string(),
+                actor_label: Some("Counter".to_string()),
+                note: Some("Rejected quote".to_string()),
+            })
+            .await
+            .unwrap();
+
+        assert_eq!(rejected.row.status, "estimate_rejected");
+        assert!(rejected.row.estimate_rejected_at.is_some());
+        assert_eq!(
+            rejected.row.estimate_rejected_at.as_deref(),
+            Some(rejected.row.updated_at.as_str())
+        );
+        let revision_status: String = sqlx::query_scalar(
+            "SELECT status FROM repair_estimate_revisions WHERE repair_id = ? AND revision_number = ?",
+        )
+        .bind(repair.row.id)
+        .bind(revision)
+        .fetch_one(db.pool())
+        .await
+        .unwrap();
+        assert_eq!(revision_status, "rejected");
+        assert_eq!(
+            count_for(
+                &db,
+                "SELECT COUNT(*) FROM repair_estimate_revisions WHERE repair_id = ? AND status = 'draft'",
+                repair.row.id
+            )
+            .await,
+            0
+        );
+        assert_eq!(
+            count_for(
+                &db,
+                "SELECT COUNT(*) FROM repair_status_history WHERE repair_id = ? AND new_status = 'estimate_rejected'",
+                repair.row.id
+            )
+            .await,
+            1
+        );
+        assert_eq!(
+            count_for(
+                &db,
+                "SELECT COUNT(*) FROM repair_documents WHERE repair_id = ? AND snapshot_json LIKE '%estimate_rejection%'",
+                repair.row.id
+            )
+            .await,
+            1
+        );
+
+        let reopen = db
+            .change_repair_progress_status(&ProgressStatusRequest {
+                repair_id: repair.row.id,
+                status: "diagnosing".to_string(),
+                actor_label: None,
+                note: None,
+            })
+            .await
+            .expect_err("terminal cannot reopen");
+        assert_eq!(reopen.code, "invalid_state");
+    }
+
+    #[tokio::test]
+    async fn reject_estimate_preserves_older_revision_statuses() {
+        let (_dir, db) = fresh_db().await;
+        let customer_id = customer(&db, "Reject Revisions", None).await;
+        let repair = repair_in_status(&db, customer_id, "approved", "reject-revisions").await;
+        db.upsert_repair_labor_line(&UpsertRepairLaborLineRequest {
+            repair_id: repair.row.id,
+            line_id: None,
+            line_number: 2,
+            description: "Requote".to_string(),
+            quantity_units: 1,
+            unit_price_minor: 250,
+            line_discount_minor: None,
+        })
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO repair_estimate_revisions \
+             (repair_id, revision_number, status, created_at, approved_at) \
+             VALUES (?, 99, 'approved', '2026-07-09T00:00:00Z', '2026-07-09T00:00:00Z')",
+        )
+        .bind(repair.row.id)
+        .execute(db.pool())
+        .await
+        .unwrap();
+        db.reject_repair_estimate(&OperationRequest {
+            repair_id: repair.row.id,
+            idempotency_key: "reject-revisions".to_string(),
+            actor_label: None,
+            note: Some("No thanks".to_string()),
+        })
+        .await
+        .unwrap();
+
+        let older: Vec<(i64, String)> = sqlx::query_as(
+            "SELECT revision_number, status FROM repair_estimate_revisions \
+             WHERE repair_id = ? AND revision_number IN (1, 99) ORDER BY revision_number",
+        )
+        .bind(repair.row.id)
+        .fetch_all(db.pool())
+        .await
+        .unwrap();
+        assert_eq!(
+            older,
+            vec![(1, "superseded".to_string()), (99, "approved".to_string())]
+        );
+    }
+
+    #[tokio::test]
+    async fn reject_estimate_idempotency_and_changed_intent_are_safe() {
+        let (_dir, db) = fresh_db().await;
+        let customer_id = customer(&db, "Reject Idempotency", None).await;
+        let repair = awaiting_approval_repair(&db, customer_id, "reject-idem").await;
+        let request = OperationRequest {
+            repair_id: repair.row.id,
+            idempotency_key: "reject-idem".to_string(),
+            actor_label: Some("Counter".to_string()),
+            note: Some("Too expensive".to_string()),
+        };
+
+        db.reject_repair_estimate(&request).await.unwrap();
+        db.reject_repair_estimate(&request).await.unwrap();
+
+        assert_eq!(
+            count_for(
+                &db,
+                "SELECT COUNT(*) FROM repair_operations WHERE repair_id = ? AND operation_type = 'reject_estimate'",
+                repair.row.id
+            )
+            .await,
+            1
+        );
+        assert_eq!(
+            count_for(
+                &db,
+                "SELECT COUNT(*) FROM repair_status_history WHERE repair_id = ? AND new_status = 'estimate_rejected'",
+                repair.row.id
+            )
+            .await,
+            1
+        );
+        assert_eq!(
+            count_for(
+                &db,
+                "SELECT COUNT(*) FROM repair_documents WHERE repair_id = ? AND snapshot_json LIKE '%estimate_rejection%'",
+                repair.row.id
+            )
+            .await,
+            1
+        );
+
+        let changed = OperationRequest {
+            note: Some("Different rejection reason".to_string()),
+            ..request
+        };
+        let err = db
+            .reject_repair_estimate(&changed)
+            .await
+            .expect_err("conflict");
+        assert_eq!(err.code, "conflict");
+    }
+
+    #[tokio::test]
+    async fn reject_estimate_invalid_source_status_changes_nothing() {
+        let (_dir, db) = fresh_db().await;
+        let customer_id = customer(&db, "Reject Invalid", None).await;
+        let repair = repair_in_status(&db, customer_id, "received", "reject-invalid").await;
+
+        let err = db
+            .reject_repair_estimate(&OperationRequest {
+                repair_id: repair.row.id,
+                idempotency_key: "reject-invalid".to_string(),
+                actor_label: None,
+                note: Some("Invalid".to_string()),
+            })
+            .await
+            .expect_err("invalid state");
+
+        assert_eq!(err.code, "invalid_state");
+        let unchanged = db.get_repair(repair.row.id).await.unwrap();
+        assert_eq!(unchanged.row.status, "received");
+        assert!(unchanged.row.estimate_rejected_at.is_none());
+        assert_eq!(
+            count_for(
+                &db,
+                "SELECT COUNT(*) FROM repair_estimate_revisions WHERE repair_id = ? AND status = 'draft'",
+                repair.row.id
+            )
+            .await,
+            1
+        );
+    }
+
+    #[tokio::test]
+    async fn reject_estimate_rolls_back_revision_and_repair_when_document_insert_fails() {
+        let (_dir, db) = fresh_db().await;
+        let customer_id = customer(&db, "Reject Rollback", None).await;
+        let repair = awaiting_approval_repair(&db, customer_id, "reject-rollback").await;
+        let revision = repair.row.current_estimate_revision.unwrap();
+        sqlx::query(
+            "INSERT INTO repair_documents \
+             (repair_id, document_type, revision_number, snapshot_json, created_at) \
+             VALUES (?, 'estimate', ?, '{\"documentType\":\"preexisting\"}', '2026-07-09T00:00:00Z')",
+        )
+        .bind(repair.row.id)
+        .bind(revision)
+        .execute(db.pool())
+        .await
+        .unwrap();
+
+        let err = db
+            .reject_repair_estimate(&OperationRequest {
+                repair_id: repair.row.id,
+                idempotency_key: "reject-rollback".to_string(),
+                actor_label: None,
+                note: Some("Force duplicate document".to_string()),
+            })
+            .await
+            .expect_err("duplicate document rolls back");
+
+        assert_eq!(err.code, "conflict");
+        let row = db.get_repair(repair.row.id).await.unwrap();
+        assert_eq!(row.row.status, "awaiting_approval");
+        assert!(row.row.estimate_rejected_at.is_none());
+        let revision_status: String = sqlx::query_scalar(
+            "SELECT status FROM repair_estimate_revisions WHERE repair_id = ? AND revision_number = ?",
+        )
+        .bind(repair.row.id)
+        .bind(revision)
+        .fetch_one(db.pool())
+        .await
+        .unwrap();
+        assert_eq!(revision_status, "draft");
+        assert_eq!(
+            count_for(
+                &db,
+                "SELECT COUNT(*) FROM repair_status_history WHERE repair_id = ? AND new_status = 'estimate_rejected'",
+                repair.row.id
+            )
+            .await,
+            0
+        );
+        assert_eq!(
+            count_for(
+                &db,
+                "SELECT COUNT(*) FROM repair_operations WHERE repair_id = ? AND operation_type = 'reject_estimate'",
+                repair.row.id
+            )
+            .await,
+            0
+        );
+    }
+
+    #[tokio::test]
+    async fn status_only_estimate_rejected_update_is_rejected_by_terminal_check() {
+        let (_dir, db) = fresh_db().await;
+        let customer_id = customer(&db, "Reject Check", None).await;
+        let repair = awaiting_approval_repair(&db, customer_id, "reject-check").await;
+
+        let result =
+            sqlx::query("UPDATE repair_jobs SET status = 'estimate_rejected' WHERE id = ?")
+                .bind(repair.row.id)
+                .execute(db.pool())
+                .await;
+
+        assert!(result.is_err());
+        let row = db.get_repair(repair.row.id).await.unwrap();
+        assert_eq!(row.row.status, "awaiting_approval");
+        assert!(row.row.estimate_rejected_at.is_none());
     }
 }
