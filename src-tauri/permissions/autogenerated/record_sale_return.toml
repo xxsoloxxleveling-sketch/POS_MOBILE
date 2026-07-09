@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-record-sale-return"
+description = "Enables the record_sale_return command without any pre-configured scope."
+commands.allow = ["record_sale_return"]
+
+[[permission]]
+identifier = "deny-record-sale-return"
+description = "Denies the record_sale_return command without any pre-configured scope."
+commands.deny = ["record_sale_return"]

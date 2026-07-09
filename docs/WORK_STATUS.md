@@ -55,7 +55,10 @@ command is exposed.
     history.
   - `0003_purchasing.sql` — purchase headers and lines with supplier invoice
     uniqueness and duplicate item protection.
-- Schema head: version 3.
+  - `0004_pos_sales.sql` — sale headers, immutable sale lines, cash/card
+    payments, customer-credit ledger, returns, refund records, and receipt
+    snapshots.
+- Schema head: version 4.
 - Money: integer minor units with non-negative CHECKs; tax rates in basis
   points; timestamps ISO-8601 UTC.
 

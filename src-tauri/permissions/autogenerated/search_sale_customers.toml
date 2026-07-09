@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-search-sale-customers"
+description = "Enables the search_sale_customers command without any pre-configured scope."
+commands.allow = ["search_sale_customers"]
+
+[[permission]]
+identifier = "deny-search-sale-customers"
+description = "Denies the search_sale_customers command without any pre-configured scope."
+commands.deny = ["search_sale_customers"]

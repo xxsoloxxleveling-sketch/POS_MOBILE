@@ -189,10 +189,22 @@
           "markdownDescription": "Enables the archive_item command without any pre-configured scope."
         },
         {
+          "description": "Enables the cancel_held_sale command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-cancel-held-sale",
+          "markdownDescription": "Enables the cancel_held_sale command without any pre-configured scope."
+        },
+        {
           "description": "Enables the cancel_purchase command without any pre-configured scope.",
           "type": "string",
           "const": "allow-cancel-purchase",
           "markdownDescription": "Enables the cancel_purchase command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the checkout_sale command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-checkout-sale",
+          "markdownDescription": "Enables the checkout_sale command without any pre-configured scope."
         },
         {
           "description": "Enables the create_brand command without any pre-configured scope.",
@@ -207,10 +219,22 @@
           "markdownDescription": "Enables the create_category command without any pre-configured scope."
         },
         {
+          "description": "Enables the create_customer command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-create-customer",
+          "markdownDescription": "Enables the create_customer command without any pre-configured scope."
+        },
+        {
           "description": "Enables the create_device_model command without any pre-configured scope.",
           "type": "string",
           "const": "allow-create-device-model",
           "markdownDescription": "Enables the create_device_model command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the create_held_sale command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-create-held-sale",
+          "markdownDescription": "Enables the create_held_sale command without any pre-configured scope."
         },
         {
           "description": "Enables the create_item command without any pre-configured scope.",
@@ -321,6 +345,18 @@
           "markdownDescription": "Enables the get_purchase command without any pre-configured scope."
         },
         {
+          "description": "Enables the get_sale command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-sale",
+          "markdownDescription": "Enables the get_sale command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_sale_receipt command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-sale-receipt",
+          "markdownDescription": "Enables the get_sale_receipt command without any pre-configured scope."
+        },
+        {
           "description": "Enables the get_schema_version command without any pre-configured scope.",
           "type": "string",
           "const": "allow-get-schema-version",
@@ -363,6 +399,12 @@
           "markdownDescription": "Enables the list_device_models command without any pre-configured scope."
         },
         {
+          "description": "Enables the list_held_sales command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-list-held-sales",
+          "markdownDescription": "Enables the list_held_sales command without any pre-configured scope."
+        },
+        {
           "description": "Enables the list_item_stock_movements command without any pre-configured scope.",
           "type": "string",
           "const": "allow-list-item-stock-movements",
@@ -387,10 +429,22 @@
           "markdownDescription": "Enables the list_purchases command without any pre-configured scope."
         },
         {
+          "description": "Enables the list_sales command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-list-sales",
+          "markdownDescription": "Enables the list_sales command without any pre-configured scope."
+        },
+        {
           "description": "Enables the list_suppliers command without any pre-configured scope.",
           "type": "string",
           "const": "allow-list-suppliers",
           "markdownDescription": "Enables the list_suppliers command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the lookup_barcode command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-lookup-barcode",
+          "markdownDescription": "Enables the lookup_barcode command without any pre-configured scope."
         },
         {
           "description": "Enables the reactivate_brand command without any pre-configured scope.",
@@ -435,6 +489,24 @@
           "markdownDescription": "Enables the receive_purchase command without any pre-configured scope."
         },
         {
+          "description": "Enables the record_sale_return command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-record-sale-return",
+          "markdownDescription": "Enables the record_sale_return command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the search_pos_items command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-search-pos-items",
+          "markdownDescription": "Enables the search_pos_items command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the search_sale_customers command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-search-sale-customers",
+          "markdownDescription": "Enables the search_sale_customers command without any pre-configured scope."
+        },
+        {
           "description": "Enables the update_brand command without any pre-configured scope.",
           "type": "string",
           "const": "allow-update-brand",
@@ -451,6 +523,12 @@
           "type": "string",
           "const": "allow-update-device-model",
           "markdownDescription": "Enables the update_device_model command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the update_held_sale command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-update-held-sale",
+          "markdownDescription": "Enables the update_held_sale command without any pre-configured scope."
         },
         {
           "description": "Enables the update_item command without any pre-configured scope.",
@@ -495,10 +573,22 @@
           "markdownDescription": "Denies the archive_item command without any pre-configured scope."
         },
         {
+          "description": "Denies the cancel_held_sale command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-cancel-held-sale",
+          "markdownDescription": "Denies the cancel_held_sale command without any pre-configured scope."
+        },
+        {
           "description": "Denies the cancel_purchase command without any pre-configured scope.",
           "type": "string",
           "const": "deny-cancel-purchase",
           "markdownDescription": "Denies the cancel_purchase command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the checkout_sale command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-checkout-sale",
+          "markdownDescription": "Denies the checkout_sale command without any pre-configured scope."
         },
         {
           "description": "Denies the create_brand command without any pre-configured scope.",
@@ -513,10 +603,22 @@
           "markdownDescription": "Denies the create_category command without any pre-configured scope."
         },
         {
+          "description": "Denies the create_customer command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-create-customer",
+          "markdownDescription": "Denies the create_customer command without any pre-configured scope."
+        },
+        {
           "description": "Denies the create_device_model command without any pre-configured scope.",
           "type": "string",
           "const": "deny-create-device-model",
           "markdownDescription": "Denies the create_device_model command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the create_held_sale command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-create-held-sale",
+          "markdownDescription": "Denies the create_held_sale command without any pre-configured scope."
         },
         {
           "description": "Denies the create_item command without any pre-configured scope.",
@@ -627,6 +729,18 @@
           "markdownDescription": "Denies the get_purchase command without any pre-configured scope."
         },
         {
+          "description": "Denies the get_sale command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-sale",
+          "markdownDescription": "Denies the get_sale command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_sale_receipt command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-sale-receipt",
+          "markdownDescription": "Denies the get_sale_receipt command without any pre-configured scope."
+        },
+        {
           "description": "Denies the get_schema_version command without any pre-configured scope.",
           "type": "string",
           "const": "deny-get-schema-version",
@@ -669,6 +783,12 @@
           "markdownDescription": "Denies the list_device_models command without any pre-configured scope."
         },
         {
+          "description": "Denies the list_held_sales command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-list-held-sales",
+          "markdownDescription": "Denies the list_held_sales command without any pre-configured scope."
+        },
+        {
           "description": "Denies the list_item_stock_movements command without any pre-configured scope.",
           "type": "string",
           "const": "deny-list-item-stock-movements",
@@ -693,10 +813,22 @@
           "markdownDescription": "Denies the list_purchases command without any pre-configured scope."
         },
         {
+          "description": "Denies the list_sales command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-list-sales",
+          "markdownDescription": "Denies the list_sales command without any pre-configured scope."
+        },
+        {
           "description": "Denies the list_suppliers command without any pre-configured scope.",
           "type": "string",
           "const": "deny-list-suppliers",
           "markdownDescription": "Denies the list_suppliers command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the lookup_barcode command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-lookup-barcode",
+          "markdownDescription": "Denies the lookup_barcode command without any pre-configured scope."
         },
         {
           "description": "Denies the reactivate_brand command without any pre-configured scope.",
@@ -741,6 +873,24 @@
           "markdownDescription": "Denies the receive_purchase command without any pre-configured scope."
         },
         {
+          "description": "Denies the record_sale_return command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-record-sale-return",
+          "markdownDescription": "Denies the record_sale_return command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the search_pos_items command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-search-pos-items",
+          "markdownDescription": "Denies the search_pos_items command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the search_sale_customers command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-search-sale-customers",
+          "markdownDescription": "Denies the search_sale_customers command without any pre-configured scope."
+        },
+        {
           "description": "Denies the update_brand command without any pre-configured scope.",
           "type": "string",
           "const": "deny-update-brand",
@@ -757,6 +907,12 @@
           "type": "string",
           "const": "deny-update-device-model",
           "markdownDescription": "Denies the update_device_model command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the update_held_sale command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-update-held-sale",
+          "markdownDescription": "Denies the update_held_sale command without any pre-configured scope."
         },
         {
           "description": "Denies the update_item command without any pre-configured scope.",

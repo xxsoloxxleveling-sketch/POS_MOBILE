@@ -69,6 +69,20 @@ impl AppError {
             message: "The record is not in a valid state for this action.",
         }
     }
+
+    pub fn insufficient_stock() -> Self {
+        Self {
+            code: "insufficient_stock",
+            message: "There is not enough stock to complete the request.",
+        }
+    }
+
+    pub fn payment_mismatch() -> Self {
+        Self {
+            code: "payment_mismatch",
+            message: "The payment amounts do not reconcile with the total.",
+        }
+    }
 }
 
 impl From<DatabaseError> for AppError {

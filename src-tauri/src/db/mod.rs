@@ -8,6 +8,7 @@ pub mod health;
 pub mod items;
 pub mod purchasing;
 pub mod reference_data;
+pub mod sales;
 pub mod store_settings;
 pub mod support;
 
@@ -709,7 +710,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn purchasing_tables_exist_and_schema_version_reports_three() {
+    async fn purchasing_tables_exist_and_schema_version_reports_latest() {
         let (_dir, db) = fresh_db().await;
         for table in ["purchases", "purchase_lines"] {
             let found: Option<String> = sqlx::query_scalar(
@@ -721,7 +722,10 @@ mod tests {
             .expect("query");
             assert_eq!(found.as_deref(), Some(table), "missing table {table}");
         }
-        assert_eq!(db.schema_version().await.expect("version"), 3);
+        assert_eq!(
+            db.schema_version().await.expect("version"),
+            EXPECTED_SCHEMA_VERSION
+        );
     }
 
     #[tokio::test]
@@ -811,6 +815,363 @@ mod tests {
         assert!(
             invalid_received.is_err(),
             "received purchases require received_at"
+        );
+    }
+
+    // ---- Phase 4 POS and sales schema -------------------------------------
+
+    async fn insert_customer(db: &Database, name: &str) -> i64 {
+        sqlx::query_scalar(
+            "INSERT INTO customers (name, created_at, updated_at) \
+             VALUES (?, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z') RETURNING id",
+        )
+        .bind(name)
+        .fetch_one(db.pool())
+        .await
+        .expect("insert customer")
+    }
+
+    async fn insert_completed_sale(db: &Database, customer_id: Option<i64>) -> i64 {
+        sqlx::query_scalar(
+            "INSERT INTO sales \
+             (receipt_number, status, customer_id, idempotency_key, store_name_snapshot, \
+              currency_code_snapshot, cashier_label_snapshot, subtotal_minor, taxable_amount_minor, \
+              grand_total_minor, amount_paid_minor, created_at, updated_at, completed_at) \
+             VALUES ('R-1', 'completed', ?, 'sale-key-1', 'Shop', 'PKR', 'Counter', \
+              1000, 1000, 1000, 1000, '2026-07-09T00:00:00Z', \
+              '2026-07-09T00:00:00Z', '2026-07-09T00:00:00Z') RETURNING id",
+        )
+        .bind(customer_id)
+        .fetch_one(db.pool())
+        .await
+        .expect("insert completed sale")
+    }
+
+    async fn insert_sale_line(db: &Database, sale_id: i64, item_id: i64) -> i64 {
+        sqlx::query_scalar(
+            "INSERT INTO sale_lines \
+             (sale_id, item_id, line_number, item_name_snapshot, item_sku_snapshot, quantity, \
+              unit_price_minor, unit_cost_minor, line_subtotal_minor, line_taxable_minor, \
+              line_tax_minor, line_total_minor, track_stock_snapshot, is_service_snapshot, created_at) \
+             VALUES (?, ?, 1, 'LCD', 'LCD-1', 2, 500, 300, 1000, 1000, 0, 1000, 1, 0, \
+              '2026-07-09T00:00:00Z') RETURNING id",
+        )
+        .bind(sale_id)
+        .bind(item_id)
+        .fetch_one(db.pool())
+        .await
+        .expect("insert sale line")
+    }
+
+    async fn insert_return(db: &Database, sale_id: i64) -> i64 {
+        sqlx::query_scalar(
+            "INSERT INTO sale_returns \
+             (sale_id, return_number, idempotency_key, refund_total_minor, refund_paid_minor, \
+              created_at) \
+             VALUES (?, 'RET-1', 'return-key-1', 500, 500, '2026-07-09T00:00:00Z') \
+             RETURNING id",
+        )
+        .bind(sale_id)
+        .fetch_one(db.pool())
+        .await
+        .expect("insert return")
+    }
+
+    #[tokio::test]
+    async fn pos_sales_tables_exist_and_schema_version_reports_four() {
+        let (_dir, db) = fresh_db().await;
+        for table in [
+            "sales",
+            "sale_lines",
+            "sale_payments",
+            "customer_credit_ledger",
+            "sale_returns",
+            "sale_return_lines",
+            "sale_refunds",
+        ] {
+            let found: Option<String> = sqlx::query_scalar(
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
+            )
+            .bind(table)
+            .fetch_optional(db.pool())
+            .await
+            .expect("query");
+            assert_eq!(found.as_deref(), Some(table), "missing table {table}");
+        }
+        assert_eq!(db.schema_version().await.expect("version"), 4);
+    }
+
+    #[tokio::test]
+    async fn phase_four_migration_preserves_existing_records() {
+        let (_dir, db) = fresh_db().await;
+        let supplier_id = insert_supplier(&db, "Parts Hub", "parts hub").await;
+        let customer_id = insert_customer(&db, "Ali").await;
+        let category_id = insert_category(&db, "Screens", "screens").await;
+        let item_id = insert_item(&db, "LCD-1", category_id).await;
+        sqlx::query(
+            "INSERT INTO purchases \
+             (supplier_id, status, purchase_date, created_at, updated_at) \
+             VALUES (?, 'draft', '2026-07-09', '2026-07-09T00:00:00Z', \
+             '2026-07-09T00:00:00Z')",
+        )
+        .bind(supplier_id)
+        .execute(db.pool())
+        .await
+        .expect("purchase");
+        sqlx::query(
+            "INSERT INTO stock_movements \
+             (item_id, quantity_delta, movement_type, source_type, source_id, created_at) \
+             VALUES (?, 1, 'purchase_receipt', 'purchase', 1, '2026-07-09T00:00:00Z')",
+        )
+        .bind(item_id)
+        .execute(db.pool())
+        .await
+        .expect("movement");
+
+        for (table, id) in [
+            ("suppliers", supplier_id),
+            ("customers", customer_id),
+            ("items", item_id),
+        ] {
+            let count: i64 =
+                sqlx::query_scalar(&format!("SELECT COUNT(*) FROM {table} WHERE id = ?"))
+                    .bind(id)
+                    .fetch_one(db.pool())
+                    .await
+                    .expect("count");
+            assert_eq!(count, 1, "{table} row survived migration");
+        }
+        let movement_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM stock_movements")
+            .fetch_one(db.pool())
+            .await
+            .expect("movement count");
+        assert_eq!(movement_count, 1);
+    }
+
+    #[tokio::test]
+    async fn sale_unique_keys_and_status_checks_are_enforced() {
+        let (_dir, db) = fresh_db().await;
+        insert_completed_sale(&db, None).await;
+
+        let duplicate_receipt = sqlx::query(
+            "INSERT INTO sales \
+             (receipt_number, status, idempotency_key, store_name_snapshot, currency_code_snapshot, \
+              cashier_label_snapshot, subtotal_minor, taxable_amount_minor, grand_total_minor, \
+              amount_paid_minor, created_at, updated_at, completed_at) \
+             VALUES ('R-1', 'completed', 'sale-key-2', 'Shop', 'PKR', 'Counter', \
+              1000, 1000, 1000, 1000, '2026-07-09T00:00:00Z', '2026-07-09T00:00:00Z', \
+              '2026-07-09T00:00:00Z')",
+        )
+        .execute(db.pool())
+        .await;
+        assert!(duplicate_receipt.is_err(), "receipt numbers are unique");
+
+        let duplicate_key = sqlx::query(
+            "INSERT INTO sales \
+             (receipt_number, status, idempotency_key, store_name_snapshot, currency_code_snapshot, \
+              cashier_label_snapshot, subtotal_minor, taxable_amount_minor, grand_total_minor, \
+              amount_paid_minor, created_at, updated_at, completed_at) \
+             VALUES ('R-2', 'completed', 'sale-key-1', 'Shop', 'PKR', 'Counter', \
+              1000, 1000, 1000, 1000, '2026-07-09T00:00:00Z', '2026-07-09T00:00:00Z', \
+              '2026-07-09T00:00:00Z')",
+        )
+        .execute(db.pool())
+        .await;
+        assert!(duplicate_key.is_err(), "idempotency keys are unique");
+
+        let invalid_status = sqlx::query(
+            "INSERT INTO sales \
+             (status, store_name_snapshot, currency_code_snapshot, cashier_label_snapshot, \
+              created_at, updated_at, held_at, completed_at) \
+             VALUES ('held', 'Shop', 'PKR', 'Counter', '2026-07-09T00:00:00Z', \
+              '2026-07-09T00:00:00Z', '2026-07-09T00:00:00Z', '2026-07-09T00:00:00Z')",
+        )
+        .execute(db.pool())
+        .await;
+        assert!(
+            invalid_status.is_err(),
+            "held sale cannot have completed_at"
+        );
+    }
+
+    #[tokio::test]
+    async fn sales_financial_checks_reject_invalid_credit_payment_and_tax() {
+        let (_dir, db) = fresh_db().await;
+        let no_customer_credit = sqlx::query(
+            "INSERT INTO sales \
+             (receipt_number, status, store_name_snapshot, currency_code_snapshot, cashier_label_snapshot, \
+              subtotal_minor, taxable_amount_minor, grand_total_minor, credit_due_minor, created_at, \
+              updated_at, completed_at) \
+             VALUES ('R-CREDIT', 'completed', 'Shop', 'PKR', 'Counter', 1000, 1000, 1000, 1000, \
+              '2026-07-09T00:00:00Z', '2026-07-09T00:00:00Z', '2026-07-09T00:00:00Z')",
+        )
+        .execute(db.pool())
+        .await;
+        assert!(no_customer_credit.is_err(), "credit due requires customer");
+
+        let bad_reconciliation = sqlx::query(
+            "INSERT INTO sales \
+             (receipt_number, status, store_name_snapshot, currency_code_snapshot, cashier_label_snapshot, \
+              subtotal_minor, taxable_amount_minor, grand_total_minor, amount_paid_minor, created_at, \
+              updated_at, completed_at) \
+             VALUES ('R-BAD', 'completed', 'Shop', 'PKR', 'Counter', 1000, 1000, 1000, 900, \
+              '2026-07-09T00:00:00Z', '2026-07-09T00:00:00Z', '2026-07-09T00:00:00Z')",
+        )
+        .execute(db.pool())
+        .await;
+        assert!(bad_reconciliation.is_err(), "payments reconcile to total");
+
+        let tax_too_high = sqlx::query(
+            "INSERT INTO sales \
+             (receipt_number, status, store_name_snapshot, currency_code_snapshot, cashier_label_snapshot, \
+              tax_rate_basis_points, created_at, updated_at, completed_at) \
+             VALUES ('R-TAX', 'completed', 'Shop', 'PKR', 'Counter', 10001, \
+              '2026-07-09T00:00:00Z', '2026-07-09T00:00:00Z', '2026-07-09T00:00:00Z')",
+        )
+        .execute(db.pool())
+        .await;
+        assert!(tax_too_high.is_err(), "tax rate is capped at 10000 bps");
+    }
+
+    #[tokio::test]
+    async fn sale_line_return_and_refund_constraints_are_enforced() {
+        let (_dir, db) = fresh_db().await;
+        let category_id = insert_category(&db, "Screens", "screens").await;
+        let item_id = insert_item(&db, "LCD-1", category_id).await;
+        let sale_id = insert_completed_sale(&db, None).await;
+        let line_id = insert_sale_line(&db, sale_id, item_id).await;
+
+        let duplicate_line_item = sqlx::query(
+            "INSERT INTO sale_lines \
+             (sale_id, item_id, line_number, item_name_snapshot, item_sku_snapshot, quantity, \
+              unit_price_minor, unit_cost_minor, line_subtotal_minor, line_taxable_minor, \
+              line_tax_minor, line_total_minor, track_stock_snapshot, is_service_snapshot, created_at) \
+             VALUES (?, ?, 2, 'LCD', 'LCD-1', 1, 500, 300, 500, 500, 0, 500, 1, 0, \
+              '2026-07-09T00:00:00Z')",
+        )
+        .bind(sale_id)
+        .bind(item_id)
+        .execute(db.pool())
+        .await;
+        assert!(
+            duplicate_line_item.is_err(),
+            "duplicate sale item line rejected"
+        );
+
+        let too_many_returned = sqlx::query(
+            "UPDATE sale_lines SET returned_quantity = returned_quantity + 3 \
+             WHERE id = ? AND returned_quantity + 3 <= quantity",
+        )
+        .bind(line_id)
+        .execute(db.pool())
+        .await
+        .expect("conditional update");
+        assert_eq!(too_many_returned.rows_affected(), 0);
+
+        let invalid_return = sqlx::query(
+            "INSERT INTO sale_returns \
+             (sale_id, return_number, refund_total_minor, refund_paid_minor, credit_adjusted_minor, created_at) \
+             VALUES (?, 'RET-BAD', 500, 400, 0, '2026-07-09T00:00:00Z')",
+        )
+        .bind(sale_id)
+        .execute(db.pool())
+        .await;
+        assert!(invalid_return.is_err(), "return refunds must reconcile");
+    }
+
+    #[tokio::test]
+    async fn sale_financial_parents_are_restricted_from_delete() {
+        let (_dir, db) = fresh_db().await;
+        let category_id = insert_category(&db, "Screens", "screens").await;
+        let item_id = insert_item(&db, "LCD-1", category_id).await;
+        let sale_id = insert_completed_sale(&db, None).await;
+        let line_id = insert_sale_line(&db, sale_id, item_id).await;
+        sqlx::query(
+            "INSERT INTO sale_payments (sale_id, method, amount_minor, created_at) \
+             VALUES (?, 'cash', 1000, '2026-07-09T00:00:00Z')",
+        )
+        .bind(sale_id)
+        .execute(db.pool())
+        .await
+        .expect("payment");
+        let return_id = insert_return(&db, sale_id).await;
+        sqlx::query(
+            "INSERT INTO sale_return_lines \
+             (return_id, sale_line_id, item_id, quantity, cumulative_quantity, unit_price_minor, \
+              unit_cost_minor, taxable_amount_minor, tax_refund_minor, previous_refunded_minor, \
+              line_refund_minor, cumulative_refund_minor, restore_stock, created_at) \
+             VALUES (?, ?, ?, 1, 1, 500, 300, 500, 0, 0, 500, 500, 1, \
+              '2026-07-09T00:00:00Z')",
+        )
+        .bind(return_id)
+        .bind(line_id)
+        .bind(item_id)
+        .execute(db.pool())
+        .await
+        .expect("return line");
+        sqlx::query(
+            "INSERT INTO sale_refunds (return_id, method, amount_minor, created_at) \
+             VALUES (?, 'cash', 500, '2026-07-09T00:00:00Z')",
+        )
+        .bind(return_id)
+        .execute(db.pool())
+        .await
+        .expect("refund");
+
+        assert!(
+            sqlx::query("DELETE FROM sales WHERE id = ?")
+                .bind(sale_id)
+                .execute(db.pool())
+                .await
+                .is_err(),
+            "sale parent delete is restricted"
+        );
+        assert!(
+            sqlx::query("DELETE FROM sale_returns WHERE id = ?")
+                .bind(return_id)
+                .execute(db.pool())
+                .await
+                .is_err(),
+            "return parent delete is restricted"
+        );
+    }
+
+    #[tokio::test]
+    async fn sale_and_sale_return_stock_movement_sources_are_supported() {
+        let (_dir, db) = fresh_db().await;
+        let category_id = insert_category(&db, "Screens", "screens").await;
+        let item_id = insert_item(&db, "LCD-1", category_id).await;
+        for (movement_type, source_type, quantity_delta) in
+            [("sale", "sale", -1), ("customer_return", "sale_return", 1)]
+        {
+            sqlx::query(
+                "INSERT INTO stock_movements \
+                 (item_id, quantity_delta, movement_type, source_type, source_id, created_at) \
+                 VALUES (?, ?, ?, ?, 1, '2026-07-09T00:00:00Z')",
+            )
+            .bind(item_id)
+            .bind(quantity_delta)
+            .bind(movement_type)
+            .bind(source_type)
+            .execute(db.pool())
+            .await
+            .expect("movement source works");
+        }
+    }
+
+    #[test]
+    fn released_migrations_remain_unchanged() {
+        assert_eq!(
+            include_str!("../../migrations/0001_initial.sql").len(),
+            2534
+        );
+        assert_eq!(
+            include_str!("../../migrations/0002_foundation_inventory.sql").len(),
+            8604
+        );
+        assert_eq!(
+            include_str!("../../migrations/0003_purchasing.sql").len(),
+            2443
         );
     }
 }

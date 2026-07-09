@@ -56,6 +56,19 @@
     "allow-create-purchase",
     "allow-update-purchase",
     "allow-cancel-purchase",
-    "allow-receive-purchase"
+    "allow-receive-purchase",
+    "allow-search-pos-items",
+    "allow-lookup-barcode",
+    "allow-search-sale-customers",
+    "allow-create-customer",
+    "allow-list-held-sales",
+    "allow-create-held-sale",
+    "allow-update-held-sale",
+    "allow-cancel-held-sale",
+    "allow-checkout-sale",
+    "allow-list-sales",
+    "allow-get-sale",
+    "allow-get-sale-receipt",
+    "allow-record-sale-return"
   ]
 }

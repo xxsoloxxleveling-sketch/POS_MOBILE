@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-lookup-barcode"
+description = "Enables the lookup_barcode command without any pre-configured scope."
+commands.allow = ["lookup_barcode"]
+
+[[permission]]
+identifier = "deny-lookup-barcode"
+description = "Denies the lookup_barcode command without any pre-configured scope."
+commands.deny = ["lookup_barcode"]

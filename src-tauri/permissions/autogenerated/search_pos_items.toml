@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-search-pos-items"
+description = "Enables the search_pos_items command without any pre-configured scope."
+commands.allow = ["search_pos_items"]
+
+[[permission]]
+identifier = "deny-search-pos-items"
+description = "Denies the search_pos_items command without any pre-configured scope."
+commands.deny = ["search_pos_items"]

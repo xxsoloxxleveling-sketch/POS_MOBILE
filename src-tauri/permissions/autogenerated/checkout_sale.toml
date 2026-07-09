@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-checkout-sale"
+description = "Enables the checkout_sale command without any pre-configured scope."
+commands.allow = ["checkout_sale"]
+
+[[permission]]
+identifier = "deny-checkout-sale"
+description = "Denies the checkout_sale command without any pre-configured scope."
+commands.deny = ["checkout_sale"]

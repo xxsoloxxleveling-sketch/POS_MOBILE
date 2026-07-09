@@ -76,7 +76,20 @@ pub fn run() {
             commands::purchasing::create_purchase,
             commands::purchasing::update_purchase,
             commands::purchasing::cancel_purchase,
-            commands::purchasing::receive_purchase
+            commands::purchasing::receive_purchase,
+            commands::sales::search_pos_items,
+            commands::sales::lookup_barcode,
+            commands::sales::search_sale_customers,
+            commands::sales::create_customer,
+            commands::sales::list_held_sales,
+            commands::sales::create_held_sale,
+            commands::sales::update_held_sale,
+            commands::sales::cancel_held_sale,
+            commands::sales::checkout_sale,
+            commands::sales::list_sales,
+            commands::sales::get_sale,
+            commands::sales::get_sale_receipt,
+            commands::sales::record_sale_return
         ])
         .run(tauri::generate_context!())
         .expect("error while running Mobile Spare Parts POS");
