@@ -65,6 +65,7 @@
     "allow-create-held-sale",
     "allow-update-held-sale",
     "allow-cancel-held-sale",
+    "allow-quote-sale",
     "allow-checkout-sale",
     "allow-list-sales",
     "allow-get-sale",

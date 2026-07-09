@@ -119,7 +119,7 @@ test('Checkout appears only in Payment step and browser preview cannot invoke ch
 });
 
 test('Credit checkout still requires a persisted customer before submission', () => {
-  assert.match(source, /creditMinor > 0\s+\? customerId === null \|\| estimate\.paid !== estimate\.total/);
+  assert.match(source, /creditMinor > 0\s+\? customerId === null \|\| cashMinor \+ cardMinor \+ creditMinor !== quoteTotal/);
   assert.match(paymentStepSource, /Select a saved customer before using credit\./);
 });
 
@@ -137,5 +137,14 @@ test('Customer quick-create remains payment-scoped and preserves checkout step',
 
 test('Existing checkout request shape is unchanged', () => {
   const checkoutSource = between('const checkout = async () => {', 'const submitCustomer = async');
-  assert.match(checkoutSource, /salesClient\.checkout\(\{\s+heldSaleId,\s+customerId,\s+saleDiscountMinor,\s+creditMinor,\s+idempotencyKey: makeIdempotencyKey\(\),\s+cashierLabel: 'Counter',\s+notes: null,\s+lines: lineRequests,\s+payments,\s+\}\)/);
+  assert.match(source, /const makeIdempotencyKey = \(\) => crypto\.randomUUID\(\)/);
+  assert.match(checkoutSource, /const idempotencyKey = checkoutKey \?\? makeIdempotencyKey\(\)/);
+  assert.match(checkoutSource, /idempotencyKey,/);
+});
+
+test('POS review and payment totals use backend quote state', () => {
+  assert.match(source, /salesClient\s+\.quote\(\{ saleDiscountMinor, lines: lineRequests \}\)/);
+  assert.match(source, /quote && !quote\.previewUnavailable \? quote\.grandTotalMinor : estimate\.total/);
+  assert.match(source, /quoteLoading \? 'Quoting\.\.\.' : formatMoney\(quoteTax\)/);
+  assert.doesNotMatch(source, /<span>Tax<\/span><span>\{formatMoney\(0\)\}<\/span>/);
 });

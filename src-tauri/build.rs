@@ -60,6 +60,7 @@ fn main() {
             "create_held_sale",
             "update_held_sale",
             "cancel_held_sale",
+            "quote_sale",
             "checkout_sale",
             "list_sales",
             "get_sale",

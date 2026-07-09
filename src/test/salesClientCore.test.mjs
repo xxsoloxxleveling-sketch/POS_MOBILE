@@ -12,6 +12,7 @@ test('sales command names stay aligned with the backend', () => {
     createHeldSale: 'create_held_sale',
     updateHeldSale: 'update_held_sale',
     cancelHeldSale: 'cancel_held_sale',
+    quoteSale: 'quote_sale',
     checkoutSale: 'checkout_sale',
     listSales: 'list_sales',
     getSale: 'get_sale',
@@ -37,6 +38,7 @@ test('desktop client sends expected argument shapes', async () => {
   await client.createCustomer({ name: 'Ali', phone: '03001234567', email: null, address: null, notes: null });
   await client.listSales({ status: 'completed', limit: 10, offset: 0 });
   await client.listHeld();
+  await client.quote({ saleDiscountMinor: 0, lines: [{ itemId: 1, quantity: 1, lineDiscountMinor: 0 }] });
 
   assert.deepEqual(calls, [
     [SALES_COMMANDS.searchPosItems, { params: { search: 'lcd', limit: 10, offset: 0 } }],
@@ -45,6 +47,7 @@ test('desktop client sends expected argument shapes', async () => {
     [SALES_COMMANDS.createCustomer, { request: { name: 'Ali', phone: '03001234567', email: null, address: null, notes: null } }],
     [SALES_COMMANDS.listSales, { params: { status: 'completed', limit: 10, offset: 0 } }],
     [SALES_COMMANDS.listHeldSales, undefined],
+    [SALES_COMMANDS.quoteSale, { request: { saleDiscountMinor: 0, lines: [{ itemId: 1, quantity: 1, lineDiscountMinor: 0 }] } }],
   ]);
 });
 
@@ -61,6 +64,7 @@ test('browser preview performs no invoke and rejects persistent writes', async (
 
   assert.deepEqual(await client.searchItems({ search: 'lcd' }), { items: [], total: 0, limit: 50, offset: 0 });
   assert.equal(await client.lookupBarcode('123'), null);
+  assert.equal((await client.quote({ saleDiscountMinor: 0, lines: [] })).previewUnavailable, true);
   await assert.rejects(
     () => client.checkout({ lines: [], payments: [] }),
     (error) => error.code === 'browser_preview_disabled',

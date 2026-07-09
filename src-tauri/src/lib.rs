@@ -85,6 +85,7 @@ pub fn run() {
             commands::sales::create_held_sale,
             commands::sales::update_held_sale,
             commands::sales::cancel_held_sale,
+            commands::sales::quote_sale,
             commands::sales::checkout_sale,
             commands::sales::list_sales,
             commands::sales::get_sale,

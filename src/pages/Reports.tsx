@@ -21,6 +21,7 @@ export function Reports() {
   const [returnQty, setReturnQty] = useState<Record<number, number>>({});
   const [refundMethod, setRefundMethod] = useState<'cash' | 'card' | 'credit_adjustment'>('cash');
   const [refundAmountMinor, setRefundAmountMinor] = useState(0);
+  const [returnKey, setReturnKey] = useState(() => crypto.randomUUID());
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -53,6 +54,10 @@ export function Reports() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search, status, paymentMethod, page]);
 
+  useEffect(() => {
+    setReturnKey(crypto.randomUUID());
+  }, [selected?.id, returnQty, refundMethod, refundAmountMinor]);
+
   const submitReturn = async () => {
     if (!selected) return;
     const lines = selected.lines
@@ -67,7 +72,7 @@ export function Reports() {
     try {
       const result = await salesClient.recordReturn({
         saleId: selected.id,
-        idempotencyKey: `return-${selected.id}-${Date.now()}`,
+        idempotencyKey: returnKey,
         notes: null,
         lines,
         refunds: [{ method: refundMethod, amountMinor: refundAmountMinor, reference: null }],
@@ -75,6 +80,7 @@ export function Reports() {
       setSelected(result.sale);
       setReturnQty({});
       setRefundAmountMinor(0);
+      setReturnKey(crypto.randomUUID());
       await loadSales();
     } catch (err) {
       setError((err as ClientError).message);
@@ -172,7 +178,7 @@ export function Reports() {
                       </Badge>
                     </span>
                     <span className="text-xs text-pos-muted">
-                      {sale.completedAt ?? sale.updatedAt} · {sale.customerName ?? 'Walk-in'} · {sale.paymentSummary}
+                      {sale.completedAt ?? sale.updatedAt} - {sale.customerName ?? 'Walk-in'} - {sale.paymentSummary}
                     </span>
                   </span>
                   <span className="text-right">
@@ -219,7 +225,7 @@ export function Reports() {
                     <span>
                       <span className="block text-pos-text">{line.itemNameSnapshot}</span>
                       <span className="text-xs text-pos-muted">
-                        Qty {line.quantity} · Returned {line.returnedQuantity}
+                        Qty {line.quantity} - Returned {line.returnedQuantity}
                       </span>
                     </span>
                     <span className="text-pos-text">{formatMoney(line.lineTotalMinor, selected.currencyCodeSnapshot)}</span>

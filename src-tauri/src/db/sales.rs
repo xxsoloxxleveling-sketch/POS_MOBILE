@@ -230,6 +230,42 @@ pub struct CheckoutSaleRequest {
     pub payments: Vec<CheckoutPaymentRequest>,
 }
 
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QuoteSaleRequest {
+    pub sale_discount_minor: Option<i64>,
+    #[serde(default)]
+    pub lines: Vec<SaleCartLineRequest>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QuoteSaleLine {
+    pub item_id: i64,
+    pub quantity: i64,
+    pub unit_price_minor: i64,
+    pub line_discount_minor: i64,
+    pub sale_discount_allocated_minor: i64,
+    pub line_subtotal_minor: i64,
+    pub line_taxable_minor: i64,
+    pub line_tax_minor: i64,
+    pub line_total_minor: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SaleQuote {
+    pub lines: Vec<QuoteSaleLine>,
+    pub subtotal_minor: i64,
+    pub line_discount_total_minor: i64,
+    pub sale_discount_minor: i64,
+    pub taxable_amount_minor: i64,
+    pub tax_enabled: bool,
+    pub tax_rate_basis_points: i64,
+    pub tax_total_minor: i64,
+    pub grand_total_minor: i64,
+}
+
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SaleListParams {
@@ -346,6 +382,46 @@ struct ComputedSale {
     totals: SaleTotals,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct CheckoutIntentSnapshot {
+    held_sale_id: Option<i64>,
+    customer_id: Option<i64>,
+    sale_discount_minor: i64,
+    credit_due_minor: i64,
+    cash_minor: i64,
+    card_minor: i64,
+    card_references: Vec<Option<String>>,
+    lines: Vec<CheckoutLineSnapshot>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct CheckoutLineSnapshot {
+    item_id: i64,
+    quantity: i64,
+    unit_price_minor: i64,
+    line_discount_minor: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ReturnIntentSnapshot {
+    sale_id: i64,
+    lines: Vec<ReturnLineSnapshot>,
+    refunds: Vec<RefundSnapshot>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ReturnLineSnapshot {
+    sale_line_id: i64,
+    quantity: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct RefundSnapshot {
+    method: String,
+    amount_minor: i64,
+    reference: Option<String>,
+}
+
 fn effective_limit(limit: Option<i64>) -> i64 {
     limit.unwrap_or(DEFAULT_PAGE_SIZE).clamp(1, MAX_PAGE_SIZE)
 }
@@ -385,8 +461,13 @@ fn tax_half_up(amount_minor: i64, tax_bps: i64) -> AppResult<i64> {
     half_up_ratio(amount_minor, tax_bps, 10_000)
 }
 
-fn clean_key(value: Option<&str>) -> Option<String> {
-    trimmed_optional(value).map(|v| v.chars().take(128).collect())
+fn required_idempotency_key(value: Option<&str>) -> AppResult<String> {
+    let key = value.map(str::trim).filter(|v| !v.is_empty());
+    let key = key.ok_or_else(AppError::validation)?;
+    if key.chars().count() > 128 {
+        return Err(AppError::validation());
+    }
+    Ok(key.to_string())
 }
 
 fn normalize_phone(value: &str) -> Option<String> {
@@ -768,6 +849,190 @@ impl Database {
         })
     }
 
+    fn quote_from_computed(computed: ComputedSale, tax_enabled: bool, tax_bps: i64) -> SaleQuote {
+        SaleQuote {
+            lines: computed
+                .lines
+                .into_iter()
+                .map(|line| QuoteSaleLine {
+                    item_id: line.item.id,
+                    quantity: line.quantity,
+                    unit_price_minor: line.item.sale_price_minor,
+                    line_discount_minor: line.line_discount_minor,
+                    sale_discount_allocated_minor: line.sale_discount_allocated_minor,
+                    line_subtotal_minor: line.line_subtotal_minor,
+                    line_taxable_minor: line.line_taxable_minor,
+                    line_tax_minor: line.line_tax_minor,
+                    line_total_minor: line.line_total_minor,
+                })
+                .collect(),
+            subtotal_minor: computed.totals.subtotal_minor,
+            line_discount_total_minor: computed.totals.line_discount_total_minor,
+            sale_discount_minor: computed.totals.sale_discount_minor,
+            taxable_amount_minor: computed.totals.taxable_amount_minor,
+            tax_enabled,
+            tax_rate_basis_points: tax_bps,
+            tax_total_minor: computed.totals.tax_total_minor,
+            grand_total_minor: computed.totals.grand_total_minor,
+        }
+    }
+
+    pub async fn quote_sale(&self, request: &QuoteSaleRequest) -> AppResult<SaleQuote> {
+        let mut tx = self
+            .pool()
+            .begin()
+            .await
+            .map_err(|_| AppError::internal())?;
+        let settings = self.store_snapshot(&mut *tx).await?;
+        let computed = self
+            .compute_sale(
+                &mut tx,
+                &request.lines,
+                request.sale_discount_minor.unwrap_or(0),
+                settings.tax_enabled,
+                settings.default_tax_rate_basis_points,
+            )
+            .await?;
+        tx.rollback().await.map_err(|_| AppError::internal())?;
+        Ok(Self::quote_from_computed(
+            computed,
+            settings.tax_enabled,
+            settings.default_tax_rate_basis_points,
+        ))
+    }
+
+    fn checkout_intent_snapshot(
+        request: &CheckoutSaleRequest,
+        computed: &ComputedSale,
+        cash_minor: i64,
+        card_minor: i64,
+        credit_due_minor: i64,
+    ) -> CheckoutIntentSnapshot {
+        CheckoutIntentSnapshot {
+            held_sale_id: request.held_sale_id,
+            customer_id: request.customer_id,
+            sale_discount_minor: computed.totals.sale_discount_minor,
+            credit_due_minor,
+            cash_minor,
+            card_minor,
+            card_references: request
+                .payments
+                .iter()
+                .filter(|payment| matches!(payment.method, CheckoutPaymentMethod::Card))
+                .map(|payment| trimmed_optional(payment.reference.as_deref()))
+                .collect(),
+            lines: computed
+                .lines
+                .iter()
+                .map(|line| CheckoutLineSnapshot {
+                    item_id: line.item.id,
+                    quantity: line.quantity,
+                    unit_price_minor: line.item.sale_price_minor,
+                    line_discount_minor: line.line_discount_minor,
+                })
+                .collect(),
+        }
+    }
+
+    fn persisted_checkout_snapshot(sale: &SaleDetail) -> CheckoutIntentSnapshot {
+        CheckoutIntentSnapshot {
+            held_sale_id: None,
+            customer_id: sale.row.customer_id,
+            sale_discount_minor: sale.row.sale_discount_minor,
+            credit_due_minor: sale.row.credit_due_minor,
+            cash_minor: sale
+                .payments
+                .iter()
+                .filter(|payment| payment.method == "cash")
+                .map(|payment| payment.amount_minor)
+                .sum(),
+            card_minor: sale
+                .payments
+                .iter()
+                .filter(|payment| payment.method == "card")
+                .map(|payment| payment.amount_minor)
+                .sum(),
+            card_references: sale
+                .payments
+                .iter()
+                .filter(|payment| payment.method == "card")
+                .map(|payment| trimmed_optional(payment.reference.as_deref()))
+                .collect(),
+            lines: sale
+                .lines
+                .iter()
+                .map(|line| CheckoutLineSnapshot {
+                    item_id: line.item_id,
+                    quantity: line.quantity,
+                    unit_price_minor: line.unit_price_minor,
+                    line_discount_minor: line.line_discount_minor,
+                })
+                .collect(),
+        }
+    }
+
+    fn return_intent_snapshot(request: &RecordReturnRequest) -> ReturnIntentSnapshot {
+        ReturnIntentSnapshot {
+            sale_id: request.sale_id,
+            lines: request
+                .lines
+                .iter()
+                .map(|line| ReturnLineSnapshot {
+                    sale_line_id: line.sale_line_id,
+                    quantity: line.quantity,
+                })
+                .collect(),
+            refunds: request
+                .refunds
+                .iter()
+                .map(|refund| RefundSnapshot {
+                    method: refund.method.as_str().to_string(),
+                    amount_minor: refund.amount_minor,
+                    reference: trimmed_optional(refund.reference.as_deref()),
+                })
+                .collect(),
+        }
+    }
+
+    async fn persisted_return_snapshot(
+        &self,
+        return_id: i64,
+        sale_id: i64,
+    ) -> AppResult<ReturnIntentSnapshot> {
+        let lines = sqlx::query_as::<_, (i64, i64)>(
+            "SELECT sale_line_id, quantity FROM sale_return_lines WHERE return_id = ? ORDER BY id ASC",
+        )
+        .bind(return_id)
+        .fetch_all(self.pool())
+        .await
+        .map_err(|e| map_read_error("sale_return_lines", e))?
+        .into_iter()
+        .map(|(sale_line_id, quantity)| ReturnLineSnapshot {
+            sale_line_id,
+            quantity,
+        })
+        .collect();
+        let refunds = sqlx::query_as::<_, (String, i64, Option<String>)>(
+            "SELECT method, amount_minor, reference FROM sale_refunds WHERE return_id = ? ORDER BY id ASC",
+        )
+        .bind(return_id)
+        .fetch_all(self.pool())
+        .await
+        .map_err(|e| map_read_error("sale_refunds", e))?
+        .into_iter()
+        .map(|(method, amount_minor, reference)| RefundSnapshot {
+            method,
+            amount_minor,
+            reference: trimmed_optional(reference.as_deref()),
+        })
+        .collect();
+        Ok(ReturnIntentSnapshot {
+            sale_id,
+            lines,
+            refunds,
+        })
+    }
+
     async fn insert_sale_lines(
         &self,
         tx: &mut sqlx::Transaction<'_, Sqlite>,
@@ -948,24 +1213,7 @@ impl Database {
     }
 
     pub async fn checkout_sale(&self, request: &CheckoutSaleRequest) -> AppResult<SaleReceipt> {
-        if let Some(key) = clean_key(request.idempotency_key.as_deref()) {
-            if let Some(id) =
-                sqlx::query_scalar::<_, i64>("SELECT id FROM sales WHERE idempotency_key = ?")
-                    .bind(&key)
-                    .fetch_optional(self.pool())
-                    .await
-                    .map_err(|e| map_read_error("sales", e))?
-            {
-                let sale = self.get_sale(id).await?;
-                if sale.row.status == "completed"
-                    || sale.row.status == "partially_returned"
-                    || sale.row.status == "returned"
-                {
-                    return Ok(SaleReceipt { sale });
-                }
-                return Err(AppError::conflict());
-            }
-        }
+        let key = required_idempotency_key(request.idempotency_key.as_deref())?;
 
         let mut tx = self
             .pool()
@@ -1002,6 +1250,31 @@ impl Database {
                 }
             }
         }
+        let incoming_snapshot =
+            Self::checkout_intent_snapshot(request, &computed, cash_total, card_total, credit_due);
+        if let Some(id) =
+            sqlx::query_scalar::<_, i64>("SELECT id FROM sales WHERE idempotency_key = ?")
+                .bind(&key)
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(|e| map_read_error("sales", e))?
+        {
+            let sale = self.get_sale(id).await?;
+            if !(sale.row.status == "completed"
+                || sale.row.status == "partially_returned"
+                || sale.row.status == "returned")
+            {
+                return Err(AppError::conflict());
+            }
+            let mut persisted_snapshot = Self::persisted_checkout_snapshot(&sale);
+            persisted_snapshot.held_sale_id = request
+                .held_sale_id
+                .filter(|held_sale_id| *held_sale_id == sale.row.id);
+            if incoming_snapshot == persisted_snapshot {
+                return Ok(SaleReceipt { sale });
+            }
+            return Err(AppError::checkout_key_conflict());
+        }
         if card_total > computed.totals.grand_total_minor {
             return Err(AppError::payment_mismatch());
         }
@@ -1028,14 +1301,6 @@ impl Database {
             return Err(AppError::payment_mismatch());
         }
 
-        let key = clean_key(request.idempotency_key.as_deref()).unwrap_or_else(|| {
-            format!(
-                "sale:{}:{}:{}",
-                request.held_sale_id.unwrap_or(0),
-                computed.totals.grand_total_minor,
-                request.lines.len()
-            )
-        });
         let cashier = trimmed_optional(request.cashier_label.as_deref())
             .unwrap_or_else(|| "Counter".to_string());
         let sale_id = if let Some(id) = request.held_sale_id {
@@ -1354,21 +1619,25 @@ impl Database {
         if request.sale_id <= 0 || request.lines.is_empty() {
             return Err(AppError::validation());
         }
-        if let Some(key) = clean_key(request.idempotency_key.as_deref()) {
-            if let Some((return_id, sale_id, total)) = sqlx::query_as::<_, (i64, i64, i64)>(
-                "SELECT id, sale_id, refund_total_minor FROM sale_returns WHERE idempotency_key = ?",
-            )
-            .bind(&key)
-            .fetch_optional(self.pool())
-            .await
-            .map_err(|e| map_read_error("sale_returns", e))?
-            {
+        let key = required_idempotency_key(request.idempotency_key.as_deref())?;
+        if let Some((return_id, sale_id, total)) = sqlx::query_as::<_, (i64, i64, i64)>(
+            "SELECT id, sale_id, refund_total_minor FROM sale_returns WHERE idempotency_key = ?",
+        )
+        .bind(&key)
+        .fetch_optional(self.pool())
+        .await
+        .map_err(|e| map_read_error("sale_returns", e))?
+        {
+            let incoming = Self::return_intent_snapshot(request);
+            let persisted = self.persisted_return_snapshot(return_id, sale_id).await?;
+            if incoming == persisted {
                 return Ok(ReturnResult {
                     sale: self.get_sale(sale_id).await?,
                     return_id,
                     refund_total_minor: total,
                 });
             }
+            return Err(AppError::return_key_conflict());
         }
         let mut tx = self
             .pool()
@@ -1450,8 +1719,6 @@ impl Database {
         self.validate_refund_caps(&mut tx, request.sale_id, &refund_by_method)
             .await?;
 
-        let key = clean_key(request.idempotency_key.as_deref())
-            .unwrap_or_else(|| format!("return:{}:{}", request.sale_id, refund_total));
         let return_id: i64 = sqlx::query_scalar(&format!(
             "INSERT INTO sale_returns \
              (sale_id, return_number, idempotency_key, refund_total_minor, refund_paid_minor, \
@@ -1778,6 +2045,35 @@ mod tests {
         }
     }
 
+    fn cash_payment(amount_minor: i64) -> CheckoutPaymentRequest {
+        CheckoutPaymentRequest {
+            method: CheckoutPaymentMethod::Cash,
+            amount_minor,
+            reference: None,
+        }
+    }
+
+    fn checkout_request(item_id: i64, amount_minor: i64, key: Option<&str>) -> CheckoutSaleRequest {
+        CheckoutSaleRequest {
+            held_sale_id: None,
+            customer_id: None,
+            sale_discount_minor: None,
+            credit_minor: None,
+            idempotency_key: key.map(str::to_string),
+            cashier_label: None,
+            notes: None,
+            lines: vec![line(item_id, 1, 0)],
+            payments: vec![cash_payment(amount_minor)],
+        }
+    }
+
+    async fn table_count(db: &Database, table: &str) -> i64 {
+        sqlx::query_scalar(&format!("SELECT COUNT(*) FROM {table}"))
+            .fetch_one(db.pool())
+            .await
+            .unwrap()
+    }
+
     #[tokio::test]
     async fn barcode_lookup_and_duplicate_cart_validation() {
         let (_dir, db) = fresh_db().await;
@@ -1918,6 +2214,215 @@ mod tests {
             .unwrap();
         assert_eq!(qty, 1);
         assert_eq!(movements, 0);
+    }
+
+    #[tokio::test]
+    async fn checkout_requires_valid_caller_idempotency_key() {
+        let (_dir, db) = fresh_db().await;
+        let item = seed_item(&db, "A", 100, 5).await;
+        for key in [None, Some("   ".to_string()), Some("x".repeat(129))] {
+            let err = db
+                .checkout_sale(&checkout_request(item, 100, key.as_deref()))
+                .await
+                .expect_err("invalid key");
+            assert_eq!(err.code, "validation_error");
+        }
+        let sales = table_count(&db, "sales").await;
+        assert_eq!(sales, 0);
+    }
+
+    #[tokio::test]
+    async fn checkout_same_key_retries_only_equivalent_intent_without_duplicates() {
+        let (_dir, db) = fresh_db().await;
+        let item = seed_item(&db, "A", 100, 5).await;
+        let first = db
+            .checkout_sale(&checkout_request(item, 100, Some("same-key")))
+            .await
+            .unwrap();
+        let retry = db
+            .checkout_sale(&checkout_request(item, 100, Some("same-key")))
+            .await
+            .unwrap();
+        assert_eq!(retry.sale.row.id, first.sale.row.id);
+        assert_eq!(table_count(&db, "sales").await, 1);
+        assert_eq!(table_count(&db, "sale_payments").await, 1);
+        assert_eq!(table_count(&db, "stock_movements").await, 1);
+        let qty: i64 = sqlx::query_scalar("SELECT on_hand_quantity FROM items WHERE id = ?")
+            .bind(item)
+            .fetch_one(db.pool())
+            .await
+            .unwrap();
+        assert_eq!(qty, 4);
+
+        let other_item = seed_item(&db, "B", 100, 5).await;
+        let line_conflict = db
+            .checkout_sale(&checkout_request(other_item, 100, Some("same-key")))
+            .await
+            .expect_err("different item");
+        assert_eq!(line_conflict.code, "conflict");
+
+        let payment_conflict = db
+            .checkout_sale(&checkout_request(item, 200, Some("same-key")))
+            .await
+            .expect_err("different payment");
+        assert_eq!(payment_conflict.code, "conflict");
+    }
+
+    #[tokio::test]
+    async fn checkout_same_key_different_customer_conflicts() {
+        let (_dir, db) = fresh_db().await;
+        let item = seed_item(&db, "A", 100, 5).await;
+        db.checkout_sale(&checkout_request(item, 100, Some("customer-key")))
+            .await
+            .unwrap();
+        let customer = seed_customer(&db).await;
+        let mut request = checkout_request(item, 100, Some("customer-key"));
+        request.customer_id = Some(customer);
+        let err = db
+            .checkout_sale(&request)
+            .await
+            .expect_err("customer differs");
+        assert_eq!(err.code, "conflict");
+    }
+
+    #[tokio::test]
+    async fn return_requires_valid_key_and_retries_without_duplicates() {
+        let (_dir, db) = fresh_db().await;
+        let item = seed_item(&db, "A", 100, 3).await;
+        let sale = db
+            .checkout_sale(&CheckoutSaleRequest {
+                held_sale_id: None,
+                customer_id: None,
+                sale_discount_minor: None,
+                credit_minor: None,
+                idempotency_key: Some("return-base-key".to_string()),
+                cashier_label: None,
+                notes: None,
+                lines: vec![line(item, 2, 0)],
+                payments: vec![cash_payment(200)],
+            })
+            .await
+            .unwrap();
+        let line_id = sale.sale.lines[0].id;
+        let base = RecordReturnRequest {
+            sale_id: sale.sale.row.id,
+            idempotency_key: Some("return-key".to_string()),
+            notes: None,
+            lines: vec![ReturnLineRequest {
+                sale_line_id: line_id,
+                quantity: 1,
+            }],
+            refunds: vec![RefundRequest {
+                method: RefundMethod::Cash,
+                amount_minor: 100,
+                reference: None,
+            }],
+        };
+        for key in [None, Some("   ".to_string()), Some("x".repeat(129))] {
+            let mut invalid = base.clone();
+            invalid.idempotency_key = key;
+            let err = db
+                .record_sale_return(&invalid)
+                .await
+                .expect_err("invalid return key");
+            assert_eq!(err.code, "validation_error");
+        }
+        let first = db.record_sale_return(&base).await.unwrap();
+        let retry = db.record_sale_return(&base).await.unwrap();
+        assert_eq!(retry.return_id, first.return_id);
+        assert_eq!(table_count(&db, "sale_returns").await, 1);
+        assert_eq!(table_count(&db, "sale_return_lines").await, 1);
+        assert_eq!(table_count(&db, "sale_refunds").await, 1);
+        assert_eq!(table_count(&db, "stock_movements").await, 2);
+
+        let mut different = base.clone();
+        different.lines[0].quantity = 2;
+        different.refunds[0].amount_minor = 200;
+        let err = db
+            .record_sale_return(&different)
+            .await
+            .expect_err("different return payload");
+        assert_eq!(err.code, "conflict");
+    }
+
+    #[tokio::test]
+    async fn equal_value_partial_returns_with_different_keys_both_succeed() {
+        let (_dir, db) = fresh_db().await;
+        let item_a = seed_item(&db, "A", 100, 2).await;
+        let item_b = seed_item(&db, "B", 100, 2).await;
+        let sale = db
+            .checkout_sale(&CheckoutSaleRequest {
+                held_sale_id: None,
+                customer_id: None,
+                sale_discount_minor: None,
+                credit_minor: None,
+                idempotency_key: Some("equal-return-base".to_string()),
+                cashier_label: None,
+                notes: None,
+                lines: vec![line(item_a, 1, 0), line(item_b, 1, 0)],
+                payments: vec![cash_payment(200)],
+            })
+            .await
+            .unwrap();
+        for (index, sale_line) in sale.sale.lines.iter().enumerate() {
+            db.record_sale_return(&RecordReturnRequest {
+                sale_id: sale.sale.row.id,
+                idempotency_key: Some(format!("equal-return-{index}")),
+                notes: None,
+                lines: vec![ReturnLineRequest {
+                    sale_line_id: sale_line.id,
+                    quantity: 1,
+                }],
+                refunds: vec![RefundRequest {
+                    method: RefundMethod::Cash,
+                    amount_minor: 100,
+                    reference: None,
+                }],
+            })
+            .await
+            .unwrap();
+        }
+        assert_eq!(table_count(&db, "sale_returns").await, 2);
+    }
+
+    #[tokio::test]
+    async fn quote_sale_matches_checkout_and_performs_no_mutation() {
+        let (_dir, db) = fresh_db().await;
+        sqlx::query("UPDATE store_settings SET tax_enabled = 1, default_tax_rate_basis_points = 500 WHERE id = 1")
+            .execute(db.pool())
+            .await
+            .unwrap();
+        let item = seed_item(&db, "A", 101, 5).await;
+        let quote = db
+            .quote_sale(&QuoteSaleRequest {
+                sale_discount_minor: Some(1),
+                lines: vec![line(item, 1, 0)],
+            })
+            .await
+            .unwrap();
+        assert_eq!(quote.taxable_amount_minor, 100);
+        assert_eq!(quote.tax_total_minor, 5);
+        assert_eq!(quote.grand_total_minor, 105);
+        assert_eq!(table_count(&db, "sales").await, 0);
+        assert_eq!(table_count(&db, "stock_movements").await, 0);
+
+        let sale = db
+            .checkout_sale(&CheckoutSaleRequest {
+                held_sale_id: None,
+                customer_id: None,
+                sale_discount_minor: Some(1),
+                credit_minor: None,
+                idempotency_key: Some("quote-match".to_string()),
+                cashier_label: None,
+                notes: None,
+                lines: vec![line(item, 1, 0)],
+                payments: vec![cash_payment(105)],
+            })
+            .await
+            .unwrap();
+        assert_eq!(sale.sale.row.subtotal_minor, quote.subtotal_minor);
+        assert_eq!(sale.sale.row.tax_total_minor, quote.tax_total_minor);
+        assert_eq!(sale.sale.row.grand_total_minor, quote.grand_total_minor);
     }
 
     #[tokio::test]

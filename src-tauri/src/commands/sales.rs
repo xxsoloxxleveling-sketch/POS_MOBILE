@@ -4,8 +4,9 @@ use tauri::State;
 
 use crate::db::sales::{
     CheckoutSaleRequest, CreateCustomerRequest, CustomerLookupParams, HeldSaleRequest,
-    PosItemLookupParams, RecordReturnRequest, ReturnResult, SaleCustomer, SaleDetail,
-    SaleListParams, SalePage, SaleReceipt, SaleSearchPage, UpdateHeldSaleRequest,
+    PosItemLookupParams, QuoteSaleRequest, RecordReturnRequest, ReturnResult, SaleCustomer,
+    SaleDetail, SaleListParams, SalePage, SaleQuote, SaleReceipt, SaleSearchPage,
+    UpdateHeldSaleRequest,
 };
 use crate::db::support::Page;
 use crate::db::Database;
@@ -68,6 +69,14 @@ pub async fn update_held_sale(
 #[tauri::command]
 pub async fn cancel_held_sale(database: State<'_, Database>, id: i64) -> AppResult<SaleDetail> {
     database.cancel_held_sale(id).await
+}
+
+#[tauri::command]
+pub async fn quote_sale(
+    database: State<'_, Database>,
+    request: QuoteSaleRequest,
+) -> AppResult<SaleQuote> {
+    database.quote_sale(&request).await
 }
 
 #[tauri::command]

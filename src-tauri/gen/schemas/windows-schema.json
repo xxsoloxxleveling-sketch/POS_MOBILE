@@ -447,6 +447,12 @@
           "markdownDescription": "Enables the lookup_barcode command without any pre-configured scope."
         },
         {
+          "description": "Enables the quote_sale command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-quote-sale",
+          "markdownDescription": "Enables the quote_sale command without any pre-configured scope."
+        },
+        {
           "description": "Enables the reactivate_brand command without any pre-configured scope.",
           "type": "string",
           "const": "allow-reactivate-brand",
@@ -829,6 +835,12 @@
           "type": "string",
           "const": "deny-lookup-barcode",
           "markdownDescription": "Denies the lookup_barcode command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the quote_sale command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-quote-sale",
+          "markdownDescription": "Denies the quote_sale command without any pre-configured scope."
         },
         {
           "description": "Denies the reactivate_brand command without any pre-configured scope.",

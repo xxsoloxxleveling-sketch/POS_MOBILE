@@ -63,6 +63,20 @@ impl AppError {
         }
     }
 
+    pub fn checkout_key_conflict() -> Self {
+        Self {
+            code: "conflict",
+            message: "This checkout key was already used for a different sale.",
+        }
+    }
+
+    pub fn return_key_conflict() -> Self {
+        Self {
+            code: "conflict",
+            message: "This return key was already used for a different return.",
+        }
+    }
+
     pub fn invalid_state() -> Self {
         Self {
             code: "invalid_state",

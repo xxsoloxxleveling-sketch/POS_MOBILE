@@ -19,6 +19,7 @@ import {
   type PosItem,
   type SaleCustomer,
   type SaleDetail,
+  type SaleQuote,
   type SaleReceipt,
 } from '../lib/salesClient';
 
@@ -44,7 +45,7 @@ const formatMoney = (amount: number, currency = 'PKR') =>
 
 const toMinor = (value: string) => Math.max(0, Math.round(Number(value || '0') * 100));
 
-const makeIdempotencyKey = () => `sale-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+const makeIdempotencyKey = () => crypto.randomUUID();
 
 export function POS() {
   const desktopEnabled = isRunningInsideTauri();
@@ -62,6 +63,10 @@ export function POS() {
   const [cardReference, setCardReference] = useState('');
   const [heldSaleId, setHeldSaleId] = useState<number | null>(null);
   const [receipt, setReceipt] = useState<SaleReceipt | null>(null);
+  const [quote, setQuote] = useState<SaleQuote | null>(null);
+  const [quoteLoading, setQuoteLoading] = useState(false);
+  const [quoteError, setQuoteError] = useState<string | null>(null);
+  const [checkoutKey, setCheckoutKey] = useState<string | null>(null);
   const [checkoutStep, setCheckoutStep] = useState<CheckoutStep>('review');
   const [loading, setLoading] = useState(false);
   const [heldDrawerOpen, setHeldDrawerOpen] = useState(false);
@@ -105,6 +110,7 @@ export function POS() {
 
   const addItem = (item: PosItem) => {
     setReceipt(null);
+    setCheckoutKey(null);
     setCart((current) => addItemToCart(current, item));
   };
 
@@ -127,7 +133,51 @@ export function POS() {
     }
   };
 
-  const lineRequests = buildCheckoutLineRequests(cart);
+  const lineRequests = useMemo(() => buildCheckoutLineRequests(cart), [cart]);
+  const quoteTotal = quote && !quote.previewUnavailable ? quote.grandTotalMinor : estimate.total;
+  const quoteSubtotal = quote && !quote.previewUnavailable ? quote.subtotalMinor : estimate.subtotal;
+  const quoteDiscount =
+    quote && !quote.previewUnavailable
+      ? quote.lineDiscountTotalMinor + quote.saleDiscountMinor
+      : estimate.lineDiscount + estimate.saleDiscount;
+  const quoteTax = quote && !quote.previewUnavailable ? quote.taxTotalMinor : 0;
+  const quoteRemaining = Math.max(0, quoteTotal - cashMinor - cardMinor - creditMinor);
+
+  useEffect(() => {
+    if (cart.length === 0) {
+      setQuote(null);
+      setQuoteError(null);
+      setQuoteLoading(false);
+      return;
+    }
+    let cancelled = false;
+    const handle = window.setTimeout(() => {
+      setQuoteLoading(true);
+      setQuoteError(null);
+      salesClient
+        .quote({ saleDiscountMinor, lines: lineRequests })
+        .then((nextQuote) => {
+          if (!cancelled) setQuote(nextQuote);
+        })
+        .catch((err: ClientError) => {
+          if (!cancelled) {
+            setQuote(null);
+            setQuoteError(err.message);
+          }
+        })
+        .finally(() => {
+          if (!cancelled) setQuoteLoading(false);
+        });
+    }, 150);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(handle);
+    };
+  }, [cart.length, lineRequests, saleDiscountMinor]);
+
+  useEffect(() => {
+    setCheckoutKey(null);
+  }, [heldSaleId, customerId, lineRequests, saleDiscountMinor, cashMinor, cardMinor, creditMinor, cardReference]);
 
   const resetSale = () => {
     setCart([]);
@@ -138,6 +188,7 @@ export function POS() {
     setCardMinor(0);
     setCreditMinor(0);
     setCardReference('');
+    setCheckoutKey(null);
     setCheckoutStep('review');
   };
 
@@ -175,6 +226,7 @@ export function POS() {
     setCardMinor(0);
     setCreditMinor(sale.creditDueMinor);
     setReceipt(null);
+    setCheckoutKey(null);
     setCart(
       sale.lines.map((line) => ({
         item: {
@@ -217,18 +269,21 @@ export function POS() {
     setLoading(true);
     setError(null);
     try {
+      const idempotencyKey = checkoutKey ?? makeIdempotencyKey();
+      setCheckoutKey(idempotencyKey);
       const result = await salesClient.checkout({
         heldSaleId,
         customerId,
         saleDiscountMinor,
         creditMinor,
-        idempotencyKey: makeIdempotencyKey(),
+        idempotencyKey,
         cashierLabel: 'Counter',
         notes: null,
         lines: lineRequests,
         payments,
       });
       setReceipt(result);
+      setCheckoutKey(null);
       resetSale();
       setHeldSales(await salesClient.listHeld());
     } catch (err) {
@@ -291,6 +346,7 @@ export function POS() {
       return;
     }
     setError(null);
+    setCheckoutKey((current) => current ?? makeIdempotencyKey());
     setCheckoutStep('payment');
   };
 
@@ -301,10 +357,12 @@ export function POS() {
 
   const paymentInvalid =
     cart.length === 0 ||
+    quoteLoading ||
+    !!quoteError ||
     (creditMinor > 0
-      ? customerId === null || estimate.paid !== estimate.total
-      : cashMinor + cardMinor < estimate.total || cardMinor > estimate.total);
-  const changeDueMinor = creditMinor > 0 ? 0 : Math.max(0, cashMinor + cardMinor - estimate.total);
+      ? customerId === null || cashMinor + cardMinor + creditMinor !== quoteTotal
+      : cashMinor + cardMinor < quoteTotal || cardMinor > quoteTotal);
+  const changeDueMinor = creditMinor > 0 ? 0 : Math.max(0, cashMinor + cardMinor - quoteTotal);
 
   const persistentDisabled = !desktopEnabled || loading || cart.length === 0;
 
@@ -542,10 +600,12 @@ export function POS() {
                 />
               </div>
               <div className="my-4 rounded-lg border border-pos-border bg-pos-surface p-3 text-sm">
-                <div className="flex justify-between text-pos-muted"><span>Subtotal</span><span>{formatMoney(estimate.subtotal)}</span></div>
-                <div className="flex justify-between text-pos-muted"><span>Total discounts</span><span>{formatMoney(estimate.lineDiscount + estimate.saleDiscount)}</span></div>
-                <div className="flex justify-between text-pos-muted"><span>Tax</span><span>{formatMoney(0)}</span></div>
-                <div className="mt-2 flex justify-between border-t border-pos-border pt-2 text-xl text-pos-text"><span>Grand total</span><span className="font-bold text-pos-accent">{formatMoney(estimate.total)}</span></div>
+                <div className="flex justify-between text-pos-muted"><span>Subtotal</span><span>{formatMoney(quoteSubtotal)}</span></div>
+                <div className="flex justify-between text-pos-muted"><span>Total discounts</span><span>{formatMoney(quoteDiscount)}</span></div>
+                <div className="flex justify-between text-pos-muted"><span>Tax</span><span>{quoteLoading ? 'Quoting...' : formatMoney(quoteTax)}</span></div>
+                {quoteError && <p role="alert" className="mt-2 text-xs text-pos-warning">{quoteError}</p>}
+                {quote?.previewUnavailable && <p className="mt-2 text-xs text-pos-muted">Browser preview estimate only; desktop quote unavailable here.</p>}
+                <div className="mt-2 flex justify-between border-t border-pos-border pt-2 text-xl text-pos-text"><span>Grand total</span><span className="font-bold text-pos-accent">{formatMoney(quoteTotal)}</span></div>
               </div>
               <div className="grid grid-cols-3 gap-2">
                 <Button icon={<Pause size={18} />} onClick={holdSale} disabled={persistentDisabled || !desktopEnabled}>
@@ -568,10 +628,11 @@ export function POS() {
             <div className="min-h-[180px] overflow-y-auto p-4">
               <div className="rounded-lg border border-pos-border bg-pos-ink p-3 text-sm">
                 <div className="flex justify-between text-pos-muted"><span>Items</span><span>{cart.length}</span></div>
-                <div className="flex justify-between text-pos-muted"><span>Subtotal</span><span>{formatMoney(estimate.subtotal)}</span></div>
-                <div className="flex justify-between text-pos-muted"><span>Discount</span><span>{formatMoney(estimate.lineDiscount + estimate.saleDiscount)}</span></div>
-                <div className="flex justify-between text-pos-muted"><span>Tax</span><span>{formatMoney(0)}</span></div>
-                <div className="mt-2 flex justify-between border-t border-pos-border pt-2 text-lg text-pos-text"><span>Grand total</span><span className="font-bold text-pos-accent">{formatMoney(estimate.total)}</span></div>
+                <div className="flex justify-between text-pos-muted"><span>Subtotal</span><span>{formatMoney(quoteSubtotal)}</span></div>
+                <div className="flex justify-between text-pos-muted"><span>Discount</span><span>{formatMoney(quoteDiscount)}</span></div>
+                <div className="flex justify-between text-pos-muted"><span>Tax</span><span>{quoteLoading ? 'Quoting...' : formatMoney(quoteTax)}</span></div>
+                {quoteError && <p role="alert" className="mt-2 text-xs text-pos-warning">{quoteError}</p>}
+                <div className="mt-2 flex justify-between border-t border-pos-border pt-2 text-lg text-pos-text"><span>Grand total</span><span className="font-bold text-pos-accent">{formatMoney(quoteTotal)}</span></div>
               </div>
 
               <div className="mt-4 space-y-4">
@@ -628,7 +689,7 @@ export function POS() {
                 <div className="flex justify-between text-pos-muted"><span>Credit</span><span>{formatMoney(creditMinor)}</span></div>
                 <div className="mt-2 flex justify-between border-t border-pos-border pt-2 text-lg text-pos-text">
                   <span>{changeDueMinor > 0 ? 'Change' : 'Remaining'}</span>
-                  <span className="font-bold text-pos-accent">{formatMoney(changeDueMinor > 0 ? changeDueMinor : estimate.remaining)}</span>
+                  <span className="font-bold text-pos-accent">{formatMoney(changeDueMinor > 0 ? changeDueMinor : quoteRemaining)}</span>
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-2">

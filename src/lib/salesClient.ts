@@ -61,6 +61,36 @@ export interface CheckoutSaleRequest extends HeldSaleRequest {
   payments: CheckoutPaymentRequest[];
 }
 
+export interface QuoteSaleRequest {
+  saleDiscountMinor: number;
+  lines: SaleCartLineRequest[];
+}
+
+export interface QuoteSaleLine {
+  itemId: number;
+  quantity: number;
+  unitPriceMinor: number;
+  lineDiscountMinor: number;
+  saleDiscountAllocatedMinor: number;
+  lineSubtotalMinor: number;
+  lineTaxableMinor: number;
+  lineTaxMinor: number;
+  lineTotalMinor: number;
+}
+
+export interface SaleQuote {
+  lines: QuoteSaleLine[];
+  subtotalMinor: number;
+  lineDiscountTotalMinor: number;
+  saleDiscountMinor: number;
+  taxableAmountMinor: number;
+  taxEnabled: boolean;
+  taxRateBasisPoints: number;
+  taxTotalMinor: number;
+  grandTotalMinor: number;
+  previewUnavailable?: boolean;
+}
+
 export interface SaleLine {
   id: number;
   saleId: number;
@@ -181,6 +211,7 @@ interface SalesClient {
   createHeld: (request: HeldSaleRequest) => Promise<SaleDetail>;
   updateHeld: (id: number, request: HeldSaleRequest) => Promise<SaleDetail>;
   cancelHeld: (id: number) => Promise<SaleDetail>;
+  quote: (request: QuoteSaleRequest) => Promise<SaleQuote>;
   checkout: (request: CheckoutSaleRequest) => Promise<SaleReceipt>;
   listSales: (params: SaleListParams) => Promise<Page<SaleDetail>>;
   getSale: (id: number) => Promise<SaleDetail | null>;
