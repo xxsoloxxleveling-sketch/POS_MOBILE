@@ -398,7 +398,6 @@ struct CheckoutIntentSnapshot {
 struct CheckoutLineSnapshot {
     item_id: i64,
     quantity: i64,
-    unit_price_minor: i64,
     line_discount_minor: i64,
 }
 
@@ -901,17 +900,43 @@ impl Database {
         ))
     }
 
-    fn checkout_intent_snapshot(
+    fn checkout_request_snapshot(
         request: &CheckoutSaleRequest,
-        computed: &ComputedSale,
         cash_minor: i64,
         card_minor: i64,
         credit_due_minor: i64,
-    ) -> CheckoutIntentSnapshot {
-        CheckoutIntentSnapshot {
+    ) -> AppResult<CheckoutIntentSnapshot> {
+        if request.held_sale_id.is_some_and(|id| id <= 0)
+            || request.customer_id.is_some_and(|id| id <= 0)
+            || request.sale_discount_minor.unwrap_or(0) < 0
+            || credit_due_minor < 0
+        {
+            return Err(AppError::validation());
+        }
+        let mut seen = HashSet::new();
+        let mut lines = Vec::with_capacity(request.lines.len());
+        for line in &request.lines {
+            let line_discount_minor = line.line_discount_minor.unwrap_or(0);
+            if line.item_id <= 0
+                || line.quantity <= 0
+                || line_discount_minor < 0
+                || !seen.insert(line.item_id)
+            {
+                return Err(AppError::validation());
+            }
+            lines.push(CheckoutLineSnapshot {
+                item_id: line.item_id,
+                quantity: line.quantity,
+                line_discount_minor,
+            });
+        }
+        if lines.is_empty() {
+            return Err(AppError::validation());
+        }
+        Ok(CheckoutIntentSnapshot {
             held_sale_id: request.held_sale_id,
             customer_id: request.customer_id,
-            sale_discount_minor: computed.totals.sale_discount_minor,
+            sale_discount_minor: request.sale_discount_minor.unwrap_or(0),
             credit_due_minor,
             cash_minor,
             card_minor,
@@ -921,17 +946,8 @@ impl Database {
                 .filter(|payment| matches!(payment.method, CheckoutPaymentMethod::Card))
                 .map(|payment| trimmed_optional(payment.reference.as_deref()))
                 .collect(),
-            lines: computed
-                .lines
-                .iter()
-                .map(|line| CheckoutLineSnapshot {
-                    item_id: line.item.id,
-                    quantity: line.quantity,
-                    unit_price_minor: line.item.sale_price_minor,
-                    line_discount_minor: line.line_discount_minor,
-                })
-                .collect(),
-        }
+            lines,
+        })
     }
 
     fn persisted_checkout_snapshot(sale: &SaleDetail) -> CheckoutIntentSnapshot {
@@ -964,7 +980,6 @@ impl Database {
                 .map(|line| CheckoutLineSnapshot {
                     item_id: line.item_id,
                     quantity: line.quantity,
-                    unit_price_minor: line.unit_price_minor,
                     line_discount_minor: line.line_discount_minor,
                 })
                 .collect(),
@@ -1220,21 +1235,7 @@ impl Database {
             .begin()
             .await
             .map_err(|_| AppError::internal())?;
-        let settings = self.store_snapshot(&mut *tx).await?;
-        let sale_discount = request.sale_discount_minor.unwrap_or(0);
-        let computed = self
-            .compute_sale(
-                &mut tx,
-                &request.lines,
-                sale_discount,
-                settings.tax_enabled,
-                settings.default_tax_rate_basis_points,
-            )
-            .await?;
         let credit_due = request.credit_minor.unwrap_or(0);
-        if credit_due < 0 {
-            return Err(AppError::payment_mismatch());
-        }
         let mut cash_total = 0_i64;
         let mut card_total = 0_i64;
         for payment in &request.payments {
@@ -1251,7 +1252,7 @@ impl Database {
             }
         }
         let incoming_snapshot =
-            Self::checkout_intent_snapshot(request, &computed, cash_total, card_total, credit_due);
+            Self::checkout_request_snapshot(request, cash_total, card_total, credit_due)?;
         if let Some(id) =
             sqlx::query_scalar::<_, i64>("SELECT id FROM sales WHERE idempotency_key = ?")
                 .bind(&key)
@@ -1275,6 +1276,17 @@ impl Database {
             }
             return Err(AppError::checkout_key_conflict());
         }
+        let settings = self.store_snapshot(&mut *tx).await?;
+        let sale_discount = request.sale_discount_minor.unwrap_or(0);
+        let computed = self
+            .compute_sale(
+                &mut tx,
+                &request.lines,
+                sale_discount,
+                settings.tax_enabled,
+                settings.default_tax_rate_basis_points,
+            )
+            .await?;
         if card_total > computed.totals.grand_total_minor {
             return Err(AppError::payment_mismatch());
         }
@@ -2266,6 +2278,33 @@ mod tests {
             .await
             .expect_err("different payment");
         assert_eq!(payment_conflict.code, "conflict");
+    }
+
+    #[tokio::test]
+    async fn checkout_retry_uses_persisted_intent_not_current_item_state() {
+        let (_dir, db) = fresh_db().await;
+        let item = seed_item(&db, "A", 100, 5).await;
+        let first = db
+            .checkout_sale(&checkout_request(item, 100, Some("stable-retry")))
+            .await
+            .unwrap();
+
+        sqlx::query("UPDATE items SET sale_price_minor = 999, is_active = 0 WHERE id = ?")
+            .bind(item)
+            .execute(db.pool())
+            .await
+            .unwrap();
+
+        let retry = db
+            .checkout_sale(&checkout_request(item, 100, Some("stable-retry")))
+            .await
+            .unwrap();
+        assert_eq!(retry.sale.row.id, first.sale.row.id);
+        assert_eq!(retry.sale.row.grand_total_minor, 100);
+        assert_eq!(retry.sale.lines[0].unit_price_minor, 100);
+        assert_eq!(table_count(&db, "sales").await, 1);
+        assert_eq!(table_count(&db, "sale_payments").await, 1);
+        assert_eq!(table_count(&db, "stock_movements").await, 1);
     }
 
     #[tokio::test]
