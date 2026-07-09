@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-quote-repair-settlement"
+description = "Enables the quote_repair_settlement command without any pre-configured scope."
+commands.allow = ["quote_repair_settlement"]
+
+[[permission]]
+identifier = "deny-quote-repair-settlement"
+description = "Denies the quote_repair_settlement command without any pre-configured scope."
+commands.deny = ["quote_repair_settlement"]

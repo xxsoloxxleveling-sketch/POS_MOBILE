@@ -383,6 +383,33 @@ pub struct RepairMoneyEventRequest {
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct RepairSettlementQuoteRequest {
+    pub repair_id: i64,
+    pub final_cash_amount_minor: Option<i64>,
+    pub final_card_amount_minor: Option<i64>,
+    pub credit_due_minor: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepairSettlementQuoteResponse {
+    pub final_grand_total_minor: i64,
+    pub net_cash_advance_minor: i64,
+    pub net_card_advance_minor: i64,
+    pub net_advance_minor: i64,
+    pub final_cash_minor: i64,
+    pub final_card_minor: i64,
+    pub credit_due_minor: i64,
+    pub required_advance_card_refund_minor: i64,
+    pub final_card_excess_minor: i64,
+    pub change_due_minor: i64,
+    pub remaining_minor: i64,
+    pub is_reconciled: bool,
+    pub can_deliver: bool,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct DeliverRepairRequest {
     pub repair_id: i64,
     pub idempotency_key: String,
@@ -1615,6 +1642,113 @@ impl Database {
             .await
     }
 
+    fn calculate_repair_settlement(
+        grand_total_minor: i64,
+        net_cash_advance_minor: i64,
+        net_card_advance_minor: i64,
+        final_cash_minor: i64,
+        final_card_minor: i64,
+        credit_due_minor: i64,
+    ) -> AppResult<RepairSettlementQuoteResponse> {
+        let net_advance_minor = checked_add(net_cash_advance_minor, net_card_advance_minor)?;
+
+        let total_card = checked_add(net_card_advance_minor, final_card_minor)?;
+        let mut required_advance_card_refund_minor = 0;
+        let mut final_card_excess_minor = 0;
+
+        let card_applied = if total_card > grand_total_minor {
+            let excess = checked_sub(total_card, grand_total_minor)?;
+            if net_card_advance_minor > grand_total_minor {
+                required_advance_card_refund_minor =
+                    checked_sub(net_card_advance_minor, grand_total_minor)?;
+                final_card_excess_minor = final_card_minor;
+            } else {
+                final_card_excess_minor = excess;
+            }
+            grand_total_minor
+        } else {
+            total_card
+        };
+
+        let remaining_after_card = checked_sub(grand_total_minor, card_applied)?;
+
+        let total_cash = checked_add(net_cash_advance_minor, final_cash_minor)?;
+
+        let mut change_due_minor = 0;
+        let cash_applied = if total_cash > remaining_after_card {
+            change_due_minor = checked_sub(total_cash, remaining_after_card)?;
+            remaining_after_card
+        } else {
+            total_cash
+        };
+
+        let remaining_after_cash = checked_sub(remaining_after_card, cash_applied)?;
+        let mut remaining_minor = remaining_after_cash;
+        let mut is_reconciled = false;
+
+        if credit_due_minor > 0 {
+            if credit_due_minor != remaining_after_cash || change_due_minor > 0 {
+                is_reconciled = false;
+            } else {
+                is_reconciled = true;
+                remaining_minor = 0;
+            }
+        } else if remaining_after_cash == 0 {
+            is_reconciled = true;
+        }
+
+        let mut can_deliver = is_reconciled;
+        if required_advance_card_refund_minor > 0 || final_card_excess_minor > 0 {
+            can_deliver = false;
+            is_reconciled = false;
+        }
+
+        Ok(RepairSettlementQuoteResponse {
+            final_grand_total_minor: grand_total_minor,
+            net_cash_advance_minor,
+            net_card_advance_minor,
+            net_advance_minor,
+            final_cash_minor,
+            final_card_minor,
+            credit_due_minor,
+            required_advance_card_refund_minor,
+            final_card_excess_minor,
+            change_due_minor,
+            remaining_minor,
+            is_reconciled,
+            can_deliver,
+        })
+    }
+
+    pub async fn quote_repair_settlement(
+        &self,
+        request: &RepairSettlementQuoteRequest,
+    ) -> AppResult<RepairSettlementQuoteResponse> {
+        let mut tx = self
+            .pool()
+            .begin()
+            .await
+            .map_err(|_| AppError::internal())?;
+
+        let _row = self.fetch_repair_row(&mut *tx, request.repair_id).await?;
+
+        let final_totals = self.final_totals(&mut tx, request.repair_id, false).await?;
+        let (adv_cash, adv_card) = self.net_advances(&mut *tx, request.repair_id).await?;
+
+        let cash = request.final_cash_amount_minor.unwrap_or(0);
+        let card = request.final_card_amount_minor.unwrap_or(0);
+        let credit = request.credit_due_minor.unwrap_or(0);
+
+        Self::calculate_repair_settlement(
+            final_totals.grand_total_minor,
+            adv_cash,
+            adv_card,
+            cash,
+            card,
+            credit,
+        )
+    }
+
     pub async fn deliver_repair(&self, request: &DeliverRepairRequest) -> AppResult<RepairDetail> {
         let key = require_key(&request.idempotency_key)?;
         let intent = canonical(request)?;
@@ -1637,23 +1771,22 @@ impl Database {
         let cash = request.final_cash_amount_minor.unwrap_or(0);
         let card = request.final_card_amount_minor.unwrap_or(0);
         let credit = request.credit_due_minor.unwrap_or(0);
-        self.validate_money_inputs(cash, card, request.final_card_reference.as_deref())?;
+        self.validate_money_inputs(cash, card, request.final_card_reference.as_deref(), true)?;
         let (adv_cash, adv_card) = self.net_advances(&mut *tx, request.repair_id).await?;
-        let cash_card_paid =
-            checked_add(checked_add(adv_cash, adv_card)?, checked_add(cash, card)?)?;
-        let change = if credit > 0 {
-            if checked_add(cash_card_paid, credit)? != final_totals.grand_total_minor {
-                return Err(AppError::payment_mismatch());
-            }
-            0
-        } else if cash_card_paid >= final_totals.grand_total_minor {
-            checked_sub(cash_card_paid, final_totals.grand_total_minor)?
-        } else {
-            return Err(AppError::payment_mismatch());
-        };
-        if credit > 0 && change > 0 {
+        let quote = Self::calculate_repair_settlement(
+            final_totals.grand_total_minor,
+            adv_cash,
+            adv_card,
+            cash,
+            card,
+            credit,
+        )?;
+        if !quote.can_deliver {
             return Err(AppError::payment_mismatch());
         }
+        let cash_card_paid =
+            checked_add(checked_add(adv_cash, adv_card)?, checked_add(cash, card)?)?;
+        let change = quote.change_due_minor;
         let op_id = self
             .insert_operation(
                 &mut tx,
@@ -1824,7 +1957,7 @@ impl Database {
         let cash = request.final_cash_amount_minor.unwrap_or(0);
         let card = request.final_card_amount_minor.unwrap_or(0);
         let credit = request.credit_due_minor.unwrap_or(0);
-        self.validate_money_inputs(cash, card, request.final_card_reference.as_deref())?;
+        self.validate_money_inputs(cash, card, request.final_card_reference.as_deref(), true)?;
         let (adv_cash, adv_card) = self.net_advances(&mut *tx, request.repair_id).await?;
         let cash_card_paid =
             checked_add(checked_add(adv_cash, adv_card)?, checked_add(cash, card)?)?;
@@ -1945,7 +2078,7 @@ impl Database {
         }
         let cash = request.cash_amount_minor.unwrap_or(0);
         let card = request.card_amount_minor.unwrap_or(0);
-        self.validate_money_inputs(cash, card, request.card_reference.as_deref())?;
+        self.validate_money_inputs(cash, card, request.card_reference.as_deref(), false)?;
         let row = self
             .fetch_repair_row(self.pool(), request.repair_id)
             .await?;
@@ -2291,8 +2424,12 @@ impl Database {
         cash: i64,
         card: i64,
         card_reference: Option<&str>,
+        allow_zero: bool,
     ) -> AppResult<()> {
-        if cash < 0 || card < 0 || cash + card <= 0 {
+        if cash < 0 || card < 0 {
+            return Err(AppError::payment_mismatch());
+        }
+        if !allow_zero && cash == 0 && card == 0 {
             return Err(AppError::payment_mismatch());
         }
         if card > 0 && trimmed_optional(card_reference).is_none() {
@@ -2844,6 +2981,27 @@ mod tests {
         })
         .await
         .unwrap()
+    }
+
+    async fn make_repair_ready(db: &Database, repair_id: i64) {
+        db.change_repair_progress_status(&ProgressStatusRequest {
+            repair_id,
+            status: "in_progress".to_string(),
+            actor_label: None,
+            note: None,
+        })
+        .await
+        .unwrap();
+        db.change_repair_progress_status(&ProgressStatusRequest {
+            repair_id,
+            status: "ready".to_string(),
+            actor_label: None,
+            note: None,
+        })
+        .await
+        .unwrap();
+        let row = db.get_repair(repair_id).await.unwrap();
+        assert_eq!(row.row.status, "ready");
     }
 
     async fn awaiting_approval_repair(db: &Database, customer_id: i64, key: &str) -> RepairDetail {
@@ -3902,5 +4060,264 @@ mod tests {
         let row = db.get_repair(repair.row.id).await.unwrap();
         assert_eq!(row.row.status, "awaiting_approval");
         assert!(row.row.estimate_rejected_at.is_none());
+    }
+
+    // Phase 5A new tests
+    #[tokio::test]
+    async fn delivery_exact_payment_succeeds() {
+        let (_dir, db) = fresh_db().await;
+        let c_id = customer(&db, "Test", None).await;
+        let repair = repair_with_estimate(&db, c_id).await;
+
+        make_repair_ready(&db, repair.row.id).await;
+        let total = repair.estimates.last().unwrap().grand_total_minor;
+
+        let quote = db
+            .quote_repair_settlement(&RepairSettlementQuoteRequest {
+                repair_id: repair.row.id,
+                final_cash_amount_minor: Some(total),
+                final_card_amount_minor: None,
+                credit_due_minor: None,
+            })
+            .await
+            .unwrap();
+        assert!(quote.can_deliver);
+
+        let d = db
+            .deliver_repair(&DeliverRepairRequest {
+                repair_id: repair.row.id,
+                idempotency_key: "k1".into(),
+                final_cash_amount_minor: Some(total),
+                final_card_amount_minor: None,
+                final_card_reference: None,
+                credit_due_minor: None,
+                cashier_label: None,
+                actor_label: None,
+                note: None,
+            })
+            .await
+            .unwrap();
+        assert_eq!(d.row.final_cash_card_paid_minor, Some(total));
+        assert_eq!(d.row.final_change_due_minor, Some(0));
+    }
+
+    #[tokio::test]
+    async fn delivery_advance_equals_total_no_final_tender() {
+        let (_dir, db) = fresh_db().await;
+        let c_id = customer(&db, "Test", None).await;
+        let repair = repair_with_estimate(&db, c_id).await;
+        let total = repair.estimates.last().unwrap().grand_total_minor;
+
+        db.record_repair_advance_payment(&RepairMoneyEventRequest {
+            repair_id: repair.row.id,
+            idempotency_key: "a1".into(),
+            cash_amount_minor: Some(total),
+            card_amount_minor: Some(0),
+            card_reference: None,
+            reason: None,
+        })
+        .await
+        .unwrap();
+        make_repair_ready(&db, repair.row.id).await;
+
+        let quote = db
+            .quote_repair_settlement(&RepairSettlementQuoteRequest {
+                repair_id: repair.row.id,
+                final_cash_amount_minor: None,
+                final_card_amount_minor: None,
+                credit_due_minor: None,
+            })
+            .await
+            .unwrap();
+        assert!(quote.can_deliver);
+
+        let d = db
+            .deliver_repair(&DeliverRepairRequest {
+                repair_id: repair.row.id,
+                idempotency_key: "k1".into(),
+                final_cash_amount_minor: None,
+                final_card_amount_minor: None,
+                final_card_reference: None,
+                credit_due_minor: None,
+                cashier_label: None,
+                actor_label: None,
+                note: None,
+            })
+            .await
+            .unwrap();
+        assert_eq!(d.row.final_cash_card_paid_minor, Some(total));
+        assert_eq!(d.row.final_change_due_minor, Some(0));
+        assert_eq!(d.net_cash_advance_minor, total);
+    }
+
+    #[tokio::test]
+    async fn delivery_cash_overpayment_generates_change() {
+        let (_dir, db) = fresh_db().await;
+        let c_id = customer(&db, "Test", None).await;
+        let repair = repair_with_estimate(&db, c_id).await;
+        let total = repair.estimates.last().unwrap().grand_total_minor;
+
+        db.record_repair_advance_payment(&RepairMoneyEventRequest {
+            repair_id: repair.row.id,
+            idempotency_key: "a1".into(),
+            cash_amount_minor: Some(total + 100),
+            card_amount_minor: Some(0),
+            card_reference: None,
+            reason: None,
+        })
+        .await
+        .unwrap();
+        make_repair_ready(&db, repair.row.id).await;
+
+        let quote = db
+            .quote_repair_settlement(&RepairSettlementQuoteRequest {
+                repair_id: repair.row.id,
+                final_cash_amount_minor: None,
+                final_card_amount_minor: None,
+                credit_due_minor: None,
+            })
+            .await
+            .unwrap();
+        assert_eq!(quote.change_due_minor, 100);
+        assert!(quote.can_deliver);
+
+        let d = db
+            .deliver_repair(&DeliverRepairRequest {
+                repair_id: repair.row.id,
+                idempotency_key: "k1".into(),
+                final_cash_amount_minor: None,
+                final_card_amount_minor: None,
+                final_card_reference: None,
+                credit_due_minor: None,
+                cashier_label: None,
+                actor_label: None,
+                note: None,
+            })
+            .await
+            .unwrap();
+        assert_eq!(d.row.final_change_due_minor, Some(100));
+        assert_eq!(d.row.final_cash_card_paid_minor, Some(total + 100)); // Paid is retained advances + final tender
+    }
+
+    #[tokio::test]
+    async fn delivery_card_overpayment_requires_refund() {
+        let (_dir, db) = fresh_db().await;
+        let c_id = customer(&db, "Test", None).await;
+        let repair = repair_with_estimate(&db, c_id).await;
+        let total = repair.estimates.last().unwrap().grand_total_minor;
+
+        db.record_repair_advance_payment(&RepairMoneyEventRequest {
+            repair_id: repair.row.id,
+            idempotency_key: "a1".into(),
+            cash_amount_minor: Some(0),
+            card_amount_minor: Some(total + 100),
+            card_reference: Some("x".into()),
+            reason: None,
+        })
+        .await
+        .unwrap();
+        make_repair_ready(&db, repair.row.id).await;
+
+        let quote = db
+            .quote_repair_settlement(&RepairSettlementQuoteRequest {
+                repair_id: repair.row.id,
+                final_cash_amount_minor: None,
+                final_card_amount_minor: None,
+                credit_due_minor: None,
+            })
+            .await
+            .unwrap();
+        assert_eq!(quote.required_advance_card_refund_minor, 100);
+        assert!(!quote.can_deliver);
+
+        let err = db
+            .deliver_repair(&DeliverRepairRequest {
+                repair_id: repair.row.id,
+                idempotency_key: "k1".into(),
+                final_cash_amount_minor: None,
+                final_card_amount_minor: None,
+                final_card_reference: None,
+                credit_due_minor: None,
+                cashier_label: None,
+                actor_label: None,
+                note: None,
+            })
+            .await
+            .expect_err("should reject");
+        assert_eq!(err.code, "payment_mismatch");
+    }
+
+    #[tokio::test]
+    async fn delivery_mixed_advance_cash_funds_excess() {
+        let (_dir, db) = fresh_db().await;
+        let c_id = customer(&db, "Test", None).await;
+        let repair = repair_with_estimate(&db, c_id).await;
+        let total = repair.estimates.last().unwrap().grand_total_minor;
+
+        let card_adv = total - 100;
+        let cash_adv = 200;
+
+        db.record_repair_advance_payment(&RepairMoneyEventRequest {
+            repair_id: repair.row.id,
+            idempotency_key: "a1".into(),
+            cash_amount_minor: Some(cash_adv),
+            card_amount_minor: Some(card_adv),
+            card_reference: Some("x".into()),
+            reason: None,
+        })
+        .await
+        .unwrap();
+        make_repair_ready(&db, repair.row.id).await;
+
+        let quote = db
+            .quote_repair_settlement(&RepairSettlementQuoteRequest {
+                repair_id: repair.row.id,
+                final_cash_amount_minor: None,
+                final_card_amount_minor: None,
+                credit_due_minor: None,
+            })
+            .await
+            .unwrap();
+        assert_eq!(quote.required_advance_card_refund_minor, 0);
+        assert_eq!(quote.change_due_minor, 100);
+        assert!(quote.can_deliver);
+    }
+
+    #[tokio::test]
+    async fn delivery_idempotent_retry_returns_original() {
+        let (_dir, db) = fresh_db().await;
+        let c_id = customer(&db, "Test", None).await;
+        let repair = repair_with_estimate(&db, c_id).await;
+        let total = repair.estimates.last().unwrap().grand_total_minor;
+        make_repair_ready(&db, repair.row.id).await;
+
+        let req = DeliverRepairRequest {
+            repair_id: repair.row.id,
+            idempotency_key: "k_idemp".into(),
+            final_cash_amount_minor: Some(total),
+            final_card_amount_minor: None,
+            final_card_reference: None,
+            credit_due_minor: None,
+            cashier_label: None,
+            actor_label: None,
+            note: None,
+        };
+
+        let d1 = db.deliver_repair(&req).await.unwrap();
+        let d2 = db.deliver_repair(&req).await.unwrap();
+        assert_eq!(d1.row.id, d2.row.id);
+
+        let req2 = DeliverRepairRequest {
+            repair_id: repair.row.id,
+            idempotency_key: "k_idemp".into(),
+            final_cash_amount_minor: Some(total + 100),
+            final_card_amount_minor: None,
+            final_card_reference: None,
+            credit_due_minor: None,
+            cashier_label: None,
+            actor_label: None,
+            note: None,
+        };
+        db.deliver_repair(&req2).await.expect_err("should conflict");
     }
 }

@@ -109,6 +109,7 @@ pub fn run() {
             commands::repairs::record_repair_advance_payment,
             commands::repairs::refund_repair_advance,
             commands::repairs::deliver_repair,
+            commands::repairs::quote_repair_settlement,
             commands::repairs::cancel_repair,
             commands::repairs::mark_repair_unrepairable,
             commands::repairs::get_repair_job_sheet,

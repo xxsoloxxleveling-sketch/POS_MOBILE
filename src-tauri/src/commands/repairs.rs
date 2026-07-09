@@ -6,8 +6,9 @@ use crate::db::repairs::{
     ConsumeRepairPartRequest, CreateRepairRequest, DeliverRepairRequest, OperationRequest,
     ProgressStatusRequest, QuoteRepairEstimateRequest, RemoveRepairLineRequest, RepairDetail,
     RepairDocument, RepairListParams, RepairMoneyEventRequest, RepairPage, RepairQuote,
-    RestoreRepairPartRequest, UpdateRepairDiagnosisRequest, UpdateRepairIntakeRequest,
-    UpsertRepairLaborLineRequest, UpsertRepairPartRequest,
+    RepairSettlementQuoteRequest, RepairSettlementQuoteResponse, RestoreRepairPartRequest,
+    UpdateRepairDiagnosisRequest, UpdateRepairIntakeRequest, UpsertRepairLaborLineRequest,
+    UpsertRepairPartRequest,
 };
 use crate::db::Database;
 use crate::error::AppResult;
@@ -153,6 +154,14 @@ pub async fn deliver_repair(
     request: DeliverRepairRequest,
 ) -> AppResult<RepairDetail> {
     database.deliver_repair(&request).await
+}
+
+#[tauri::command]
+pub async fn quote_repair_settlement(
+    database: State<'_, Database>,
+    request: RepairSettlementQuoteRequest,
+) -> AppResult<RepairSettlementQuoteResponse> {
+    database.quote_repair_settlement(&request).await
 }
 
 #[tauri::command]

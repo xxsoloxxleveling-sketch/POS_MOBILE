@@ -143,6 +143,19 @@ export interface RepairPartEvent {
   createdAt: string;
 }
 
+export interface RepairPaymentEvent {
+  id: number;
+  repairId: number;
+  operationId: number;
+  eventType: string;
+  stage: string;
+  cashAmountMinor: number;
+  cardAmountMinor: number;
+  cardReference: string | null;
+  reason: string | null;
+  createdAt: string;
+}
+
 export interface RepairQuote {
   repairId: number;
   revisionNumber: number;
@@ -170,7 +183,7 @@ export interface RepairDetail extends RepairJob {
   estimates: RepairEstimateRevision[];
   labor: RepairLaborLine[];
   parts: RepairPartLine[];
-  payments: unknown[];
+  payments: RepairPaymentEvent[];
   partEvents: RepairPartEvent[];
   statusHistory: RepairStatusHistory[];
   documents: RepairDocument[];
@@ -278,6 +291,56 @@ export interface RestoreRepairPartRequest {
   idempotencyKey: string;
 }
 
+export interface RepairMoneyEventRequest {
+  repairId: number;
+  idempotencyKey: string;
+  cashAmountMinor: number | null;
+  cardAmountMinor: number | null;
+  cardReference: string | null;
+  reason: string | null;
+}
+
+export interface RepairSettlementQuoteRequest {
+  repairId: number;
+  finalCashAmountMinor: number | null;
+  finalCardAmountMinor: number | null;
+  creditDueMinor: number | null;
+}
+
+export interface RepairSettlementQuoteResponse {
+  finalGrandTotalMinor: number;
+  netCashAdvanceMinor: number;
+  netCardAdvanceMinor: number;
+  netAdvanceMinor: number;
+  finalCashMinor: number;
+  finalCardMinor: number;
+  creditDueMinor: number;
+  requiredAdvanceCardRefundMinor: number;
+  finalCardExcessMinor: number;
+  changeDueMinor: number;
+  remainingMinor: number;
+  isReconciled: boolean;
+  canDeliver: boolean;
+}
+
+export interface DeliverRepairRequest {
+  repairId: number;
+  idempotencyKey: string;
+  finalCashAmountMinor: number | null;
+  finalCardAmountMinor: number | null;
+  finalCardReference: string | null;
+  creditDueMinor: number | null;
+  cashierLabel: string | null;
+  actorLabel: string | null;
+  note: string | null;
+}
+
+export type RecordRepairAdvanceRequest = RepairMoneyEventRequest;
+export type RefundRepairAdvanceRequest = RepairMoneyEventRequest;
+export type CancelRepairRequest = RepairOperationRequest;
+export type DeliverRepairCommandRequest = DeliverRepairRequest;
+export type MarkRepairUnrepairableRequest = DeliverRepairRequest;
+
 interface RepairsClient {
   list: (params: RepairListParams) => Promise<Page<RepairJob> & { previewUnavailable?: boolean }>;
   get: (id: number) => Promise<RepairDetail | null>;
@@ -296,6 +359,13 @@ interface RepairsClient {
   removeUnconsumedPart: (request: RemoveRepairLineRequest) => Promise<RepairDetail>;
   consumePart: (request: ConsumeRepairPartRequest) => Promise<RepairDetail>;
   restorePart: (request: RestoreRepairPartRequest) => Promise<RepairDetail>;
+  recordAdvance: (request: RecordRepairAdvanceRequest) => Promise<RepairDetail>;
+  refundAdvance: (request: RefundRepairAdvanceRequest) => Promise<RepairDetail>;
+  cancelRepair: (request: CancelRepairRequest) => Promise<RepairDetail>;
+  markUnrepairable: (request: MarkRepairUnrepairableRequest) => Promise<RepairDetail>;
+  quoteRepairSettlement: (request: RepairSettlementQuoteRequest) => Promise<RepairSettlementQuoteResponse>;
+  deliverRepair: (request: DeliverRepairCommandRequest) => Promise<RepairDetail>;
+  getReceipt: (id: number) => Promise<RepairDocument | null>;
 }
 
 export const repairsClient: RepairsClient = createRepairsClient({

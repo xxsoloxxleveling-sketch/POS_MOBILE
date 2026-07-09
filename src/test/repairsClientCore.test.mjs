@@ -127,6 +127,13 @@ test('repair command names stay aligned with the backend', () => {
     consumeRepairPart: 'consume_repair_part',
     restoreRepairPart: 'restore_repair_part',
     getRepairEstimate: 'get_repair_estimate',
+    recordRepairAdvancePayment: 'record_repair_advance_payment',
+    refundRepairAdvance: 'refund_repair_advance',
+    quoteRepairSettlement: 'quote_repair_settlement',
+    cancelRepair: 'cancel_repair',
+    markRepairUnrepairable: 'mark_repair_unrepairable',
+    deliverRepair: 'deliver_repair',
+    getRepairReceipt: 'get_repair_receipt',
   });
 });
 

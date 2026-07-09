@@ -13,6 +13,7 @@ interface DialogProps {
   panelClassName?: string;
   bodyClassName?: string;
   initialFocusSelector?: string;
+  initialFocusRef?: React.RefObject<HTMLElement>;
 }
 
 const FOCUSABLE =
@@ -20,12 +21,17 @@ const FOCUSABLE =
 
 const dialogStack: symbol[] = [];
 
-export function Dialog({ open, title, description, children, footer, onClose, panelClassName, bodyClassName, initialFocusSelector }: DialogProps) {
+export function Dialog({ open, title, description, children, footer, onClose, panelClassName, bodyClassName, initialFocusSelector, initialFocusRef }: DialogProps) {
   const panelRef = useRef<HTMLElement>(null);
   const restoreRef = useRef<HTMLElement | null>(null);
   const dialogIdRef = useRef(Symbol('dialog'));
   const titleId = useId();
   const descriptionId = useId();
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     if (!open) {
@@ -35,8 +41,19 @@ export function Dialog({ open, title, description, children, footer, onClose, pa
     dialogStack.push(dialogId);
     restoreRef.current = document.activeElement as HTMLElement | null;
     const panel = panelRef.current;
-    const first = initialFocusSelector ? panel?.querySelector<HTMLElement>(initialFocusSelector) : panel?.querySelector<HTMLElement>(FOCUSABLE);
-    (first ?? panel)?.focus();
+
+    // Use setTimeout to ensure the DOM is ready if it's a ref that just mounted
+    const setInitialFocus = () => {
+      if (initialFocusRef?.current) {
+        initialFocusRef.current.focus();
+      } else {
+        const first = initialFocusSelector ? panel?.querySelector<HTMLElement>(initialFocusSelector) : panel?.querySelector<HTMLElement>(FOCUSABLE);
+        (first ?? panel)?.focus();
+      }
+    };
+
+    // We request a short delay so that elements inside children render fully before focus
+    requestAnimationFrame(setInitialFocus);
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (dialogStack.at(-1) !== dialogId) {
@@ -45,7 +62,7 @@ export function Dialog({ open, title, description, children, footer, onClose, pa
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (event.key !== 'Tab' || !panel) {
@@ -77,7 +94,7 @@ export function Dialog({ open, title, description, children, footer, onClose, pa
       }
       restoreRef.current?.focus?.();
     };
-  }, [open, onClose, initialFocusSelector]);
+  }, [open, initialFocusSelector, initialFocusRef]);
 
   if (!open) {
     return null;

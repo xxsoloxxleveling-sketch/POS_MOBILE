@@ -84,6 +84,7 @@ fn main() {
             "record_repair_advance_payment",
             "refund_repair_advance",
             "deliver_repair",
+            "quote_repair_settlement",
             "cancel_repair",
             "mark_repair_unrepairable",
             "get_repair_job_sheet",

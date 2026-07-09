@@ -89,6 +89,7 @@
     "allow-record-repair-advance-payment",
     "allow-refund-repair-advance",
     "allow-deliver-repair",
+    "allow-quote-repair-settlement",
     "allow-cancel-repair",
     "allow-mark-repair-unrepairable",
     "allow-get-repair-job-sheet",

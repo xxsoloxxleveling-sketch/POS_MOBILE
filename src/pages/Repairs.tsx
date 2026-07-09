@@ -91,6 +91,7 @@ import {
   type UpdateRepairIntakeRequest,
 } from '../lib/repairsClient';
 import { salesClient, type PosItem, type SaleCustomer } from '../lib/salesClient';
+import { RepairPaymentsSettlementView } from '../components/RepairPaymentsSettlement';
 
 interface IntakeForm {
   customerId: string;
@@ -1177,7 +1178,7 @@ function CustomerDialog(props: {
   );
 }
 
-type RepairTab = 'overview' | 'estimate' | 'parts' | 'timeline';
+type RepairTab = 'overview' | 'estimate' | 'parts' | 'timeline' | 'payments';
 
 interface LaborForm {
   description: string;
@@ -1207,6 +1208,7 @@ const REPAIR_TABS: { id: RepairTab; label: string }[] = [
   { id: 'overview', label: 'Overview' },
   { id: 'estimate', label: 'Estimate' },
   { id: 'parts', label: 'Parts & Inventory' },
+  { id: 'payments', label: 'Payments & Settlement' },
   { id: 'timeline', label: 'Timeline / Documents' },
 ];
 
@@ -1627,6 +1629,15 @@ function RepairDetailView(props: {
         )}
 
         {tab === 'timeline' && <TimelineTab detail={detail} jobSheet={props.jobSheet} jobSheetError={props.jobSheetError} currency={currency} />}
+        {tab === 'payments' && (
+          <RepairPaymentsSettlementView
+            detail={detail}
+            desktopEnabled={props.desktopEnabled}
+            onReloadDetail={props.onReloadDetail}
+            onSuccess={props.onSuccess}
+            onErrorMessage={props.onErrorMessage}
+          />
+        )}
       </div>
 
       <LaborLineDialog

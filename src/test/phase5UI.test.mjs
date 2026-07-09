@@ -61,11 +61,11 @@ test('DIALOG: Dialog with no focusable child keeps focus on the panel', () => {
 });
 
 test('DIALOG: Escape still closes the dialog', () => {
-  assert.match(dialogSource, /if \(event\.key === 'Escape'\) \{\s+event\.preventDefault\(\);\s+event\.stopPropagation\(\);\s+onClose\(\);\s+return;\s+\}/);
+  assert.match(dialogSource, /if \(event\.key === 'Escape'\) \{\s+event\.preventDefault\(\);\s+event\.stopPropagation\(\);\s+onCloseRef\.current\(\);\s+return;\s+\}/);
 });
 
 test('DIALOG: Focus returns to the opener after close', () => {
-  assert.match(dialogSource, /restoreRef\.current\?\.focus\?\(\)/);
+  assert.match(dialogSource, /restoreRef\.current\?\.focus\?\.\(\)/);
 });
 
 test('TABS: Active tab has tabIndex 0', () => {

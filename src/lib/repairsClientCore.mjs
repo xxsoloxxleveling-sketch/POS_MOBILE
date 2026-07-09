@@ -16,6 +16,13 @@ export const REPAIR_COMMANDS = Object.freeze({
   consumeRepairPart: 'consume_repair_part',
   restoreRepairPart: 'restore_repair_part',
   getRepairEstimate: 'get_repair_estimate',
+  recordRepairAdvancePayment: 'record_repair_advance_payment',
+  refundRepairAdvance: 'refund_repair_advance',
+  quoteRepairSettlement: 'quote_repair_settlement',
+  cancelRepair: 'cancel_repair',
+  markRepairUnrepairable: 'mark_repair_unrepairable',
+  deliverRepair: 'deliver_repair',
+  getRepairReceipt: 'get_repair_receipt',
 });
 
 export const REPAIR_STATUSES = Object.freeze([
@@ -173,6 +180,20 @@ export const createRepairsClient = (deps) => ({
     invokeOrPreview(deps, REPAIR_COMMANDS.consumeRepairPart, { request }, null, true),
   restorePart: (request) =>
     invokeOrPreview(deps, REPAIR_COMMANDS.restoreRepairPart, { request }, null, true),
+  recordAdvance: (request) =>
+    invokeOrPreview(deps, REPAIR_COMMANDS.recordRepairAdvancePayment, { request }, null, true),
+  refundAdvance: (request) =>
+    invokeOrPreview(deps, REPAIR_COMMANDS.refundRepairAdvance, { request }, null, true),
+  quoteRepairSettlement: (request) =>
+    invokeOrPreview(deps, REPAIR_COMMANDS.quoteRepairSettlement, { request }, null, false),
+  cancelRepair: (request) =>
+    invokeOrPreview(deps, REPAIR_COMMANDS.cancelRepair, { request }, null, true),
+  markUnrepairable: (request) =>
+    invokeOrPreview(deps, REPAIR_COMMANDS.markRepairUnrepairable, { request }, null, true),
+  deliverRepair: (request) =>
+    invokeOrPreview(deps, REPAIR_COMMANDS.deliverRepair, { request }, null, true),
+  getReceipt: (id) =>
+    invokeOrPreview(deps, REPAIR_COMMANDS.getRepairReceipt, { id }, null),
 });
 
 export const buildRepairListParams = (filters = {}, page = {}) => {
@@ -669,3 +690,136 @@ export const validateRestoreQuantity = (quantity, detail, consumeEvent) => {
 /** True when a part line moves auditable inventory (tracked, non-service). */
 export const partMovesInventory = (part) =>
   Boolean(part?.trackStockSnapshot) && !part?.isServiceSnapshot;
+
+// ---- Payment and Settlement helpers ------------------------------------------
+
+export const validateAdvancePaymentForm = (values = {}) => {
+  const errors = {};
+  const cash = parseOptionalMoneyToMinor(values.cashAmount);
+  const card = parseOptionalMoneyToMinor(values.cardAmount);
+
+  if (cash.error) errors.cashAmount = cash.error;
+  if (card.error) errors.cardAmount = card.error;
+
+  if (!cash.error && !card.error && cash.value === 0 && card.value === 0) {
+    errors.amount = 'Enter a cash or card payment amount.';
+  }
+
+  const reference = String(values.cardReference ?? '').trim();
+  if (!card.error && card.value > 0 && !reference) {
+    errors.cardReference = 'Card reference is required.';
+  }
+
+  if (Object.keys(errors).length > 0) return { valid: false, errors };
+
+  return {
+    valid: true,
+    errors,
+    request: {
+      cashAmountMinor: cash.value > 0 ? cash.value : null,
+      cardAmountMinor: card.value > 0 ? card.value : null,
+      cardReference: reference || null,
+      reason: String(values.reason ?? '').trim() || null,
+    },
+  };
+};
+
+export const validateRefundAdvanceForm = (values = {}, detail = {}) => {
+  const errors = {};
+  const cash = parseOptionalMoneyToMinor(values.cashAmount);
+  const card = parseOptionalMoneyToMinor(values.cardAmount);
+
+  if (cash.error) errors.cashAmount = cash.error;
+  if (card.error) errors.cardAmount = card.error;
+
+  const netCash = detail?.netCashAdvanceMinor ?? 0;
+  const netCard = detail?.netCardAdvanceMinor ?? 0;
+
+  if (!cash.error && cash.value > netCash) {
+    errors.cashAmount = 'Cannot exceed total cash advance.';
+  }
+  if (!card.error && card.value > netCard) {
+    errors.cardAmount = 'Cannot exceed total card advance.';
+  }
+
+  if (!cash.error && !card.error && cash.value === 0 && card.value === 0) {
+    errors.amount = 'Enter a cash or card refund amount.';
+  }
+
+  const reference = String(values.cardReference ?? '').trim();
+  if (!card.error && card.value > 0 && !reference) {
+    errors.cardReference = 'Card reference is required.';
+  }
+
+  if (Object.keys(errors).length > 0) return { valid: false, errors };
+
+  return {
+    valid: true,
+    errors,
+    request: {
+      cashAmountMinor: cash.value > 0 ? cash.value : null,
+      cardAmountMinor: card.value > 0 ? card.value : null,
+      cardReference: reference || null,
+      reason: String(values.reason ?? '').trim() || null,
+    },
+  };
+};
+
+export const validateDeliverRepairForm = (values = {}) => {
+  const errors = {};
+  const cash = parseOptionalMoneyToMinor(values.finalCashAmount);
+  const card = parseOptionalMoneyToMinor(values.finalCardAmount);
+  const credit = parseOptionalMoneyToMinor(values.creditDue);
+
+  if (cash.error) errors.finalCashAmount = cash.error;
+  if (card.error) errors.finalCardAmount = card.error;
+  if (credit.error) errors.creditDue = credit.error;
+
+  const reference = String(values.finalCardReference ?? '').trim();
+  if (!card.error && card.value > 0 && !reference) {
+    errors.finalCardReference = 'Card reference is required.';
+  }
+
+  if (!credit.error && credit.value > 0 && (!cash.error && !card.error) && (cash.value > 0 || card.value > 0)) {
+    // We allow splitting cash/card and credit.
+    // Validation is mostly advisory; backend validates exactly.
+  }
+
+  if (Object.keys(errors).length > 0) return { valid: false, errors };
+
+  return {
+    valid: true,
+    errors,
+    request: {
+      finalCashAmountMinor: cash.value > 0 ? cash.value : null,
+      finalCardAmountMinor: card.value > 0 ? card.value : null,
+      finalCardReference: reference || null,
+      creditDueMinor: credit.value > 0 ? credit.value : null,
+      note: String(values.note ?? '').trim() || null,
+    },
+  };
+};
+
+export const validateCancelRepairForm = (values = {}) => {
+  return {
+    valid: true,
+    errors: {},
+    request: {
+      note: String(values.note ?? '').trim() || null,
+    },
+  };
+};
+
+export const hasUnresolvedAdvances = (detail) =>
+  (detail?.netCashAdvanceMinor ?? 0) > 0 || (detail?.netCardAdvanceMinor ?? 0) > 0;
+
+export const hasUnrestoredParts = (detail) =>
+  (detail?.parts ?? []).some(part => remainingRestorablePart(part) > 0);
+
+export const authoritativeTotalMinor = (detail) => {
+  if (!detail) return null;
+  if (detail.finalGrandTotalMinor != null) return detail.finalGrandTotalMinor;
+  const approved = approvedEstimateRevision(detail);
+  if (approved) return approved.grandTotalMinor;
+  return null;
+};
