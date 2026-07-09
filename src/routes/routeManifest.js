@@ -31,7 +31,7 @@ export const routeManifest = [
     id: 'repairs',
     path: '/repairs',
     label: 'Repairs',
-    title: 'Repair Pipeline',
+    title: 'Repairs',
     breadcrumb: ['POS', 'Repairs'],
   },
   {
