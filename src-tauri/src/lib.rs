@@ -90,7 +90,30 @@ pub fn run() {
             commands::sales::list_sales,
             commands::sales::get_sale,
             commands::sales::get_sale_receipt,
-            commands::sales::record_sale_return
+            commands::sales::record_sale_return,
+            commands::repairs::list_repairs,
+            commands::repairs::get_repair,
+            commands::repairs::create_repair,
+            commands::repairs::update_repair_intake,
+            commands::repairs::update_repair_diagnosis,
+            commands::repairs::quote_repair_estimate,
+            commands::repairs::approve_repair_estimate,
+            commands::repairs::reject_repair_estimate,
+            commands::repairs::change_repair_progress_status,
+            commands::repairs::upsert_repair_labor_line,
+            commands::repairs::remove_repair_labor_line,
+            commands::repairs::upsert_repair_part,
+            commands::repairs::remove_unconsumed_repair_part,
+            commands::repairs::consume_repair_part,
+            commands::repairs::restore_repair_part,
+            commands::repairs::record_repair_advance_payment,
+            commands::repairs::refund_repair_advance,
+            commands::repairs::deliver_repair,
+            commands::repairs::cancel_repair,
+            commands::repairs::mark_repair_unrepairable,
+            commands::repairs::get_repair_job_sheet,
+            commands::repairs::get_repair_estimate,
+            commands::repairs::get_repair_receipt
         ])
         .run(tauri::generate_context!())
         .expect("error while running Mobile Spare Parts POS");

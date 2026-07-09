@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-update-repair-diagnosis"
+description = "Enables the update_repair_diagnosis command without any pre-configured scope."
+commands.allow = ["update_repair_diagnosis"]
+
+[[permission]]
+identifier = "deny-update-repair-diagnosis"
+description = "Denies the update_repair_diagnosis command without any pre-configured scope."
+commands.deny = ["update_repair_diagnosis"]

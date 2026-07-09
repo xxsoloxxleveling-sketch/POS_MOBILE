@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-reject-repair-estimate"
+description = "Enables the reject_repair_estimate command without any pre-configured scope."
+commands.allow = ["reject_repair_estimate"]
+
+[[permission]]
+identifier = "deny-reject-repair-estimate"
+description = "Denies the reject_repair_estimate command without any pre-configured scope."
+commands.deny = ["reject_repair_estimate"]

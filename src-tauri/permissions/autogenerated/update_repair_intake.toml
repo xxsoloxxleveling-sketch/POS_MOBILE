@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-update-repair-intake"
+description = "Enables the update_repair_intake command without any pre-configured scope."
+commands.allow = ["update_repair_intake"]
+
+[[permission]]
+identifier = "deny-update-repair-intake"
+description = "Denies the update_repair_intake command without any pre-configured scope."
+commands.deny = ["update_repair_intake"]

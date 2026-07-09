@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-get-repair-receipt"
+description = "Enables the get_repair_receipt command without any pre-configured scope."
+commands.allow = ["get_repair_receipt"]
+
+[[permission]]
+identifier = "deny-get-repair-receipt"
+description = "Denies the get_repair_receipt command without any pre-configured scope."
+commands.deny = ["get_repair_receipt"]

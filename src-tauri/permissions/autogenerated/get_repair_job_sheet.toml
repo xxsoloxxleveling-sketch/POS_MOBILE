@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-get-repair-job-sheet"
+description = "Enables the get_repair_job_sheet command without any pre-configured scope."
+commands.allow = ["get_repair_job_sheet"]
+
+[[permission]]
+identifier = "deny-get-repair-job-sheet"
+description = "Denies the get_repair_job_sheet command without any pre-configured scope."
+commands.deny = ["get_repair_job_sheet"]

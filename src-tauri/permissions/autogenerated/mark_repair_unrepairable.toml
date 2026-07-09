@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-mark-repair-unrepairable"
+description = "Enables the mark_repair_unrepairable command without any pre-configured scope."
+commands.allow = ["mark_repair_unrepairable"]
+
+[[permission]]
+identifier = "deny-mark-repair-unrepairable"
+description = "Denies the mark_repair_unrepairable command without any pre-configured scope."
+commands.deny = ["mark_repair_unrepairable"]

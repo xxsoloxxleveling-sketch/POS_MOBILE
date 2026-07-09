@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-list-repairs"
+description = "Enables the list_repairs command without any pre-configured scope."
+commands.allow = ["list_repairs"]
+
+[[permission]]
+identifier = "deny-list-repairs"
+description = "Denies the list_repairs command without any pre-configured scope."
+commands.deny = ["list_repairs"]

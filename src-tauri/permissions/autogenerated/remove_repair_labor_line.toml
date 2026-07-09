@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-remove-repair-labor-line"
+description = "Enables the remove_repair_labor_line command without any pre-configured scope."
+commands.allow = ["remove_repair_labor_line"]
+
+[[permission]]
+identifier = "deny-remove-repair-labor-line"
+description = "Denies the remove_repair_labor_line command without any pre-configured scope."
+commands.deny = ["remove_repair_labor_line"]

@@ -8,6 +8,7 @@ pub mod health;
 pub mod items;
 pub mod purchasing;
 pub mod reference_data;
+pub mod repairs;
 pub mod sales;
 pub mod store_settings;
 pub mod support;
@@ -878,7 +879,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn pos_sales_tables_exist_and_schema_version_reports_four() {
+    async fn pos_sales_tables_exist_and_schema_version_reports_latest() {
         let (_dir, db) = fresh_db().await;
         for table in [
             "sales",
@@ -898,7 +899,10 @@ mod tests {
             .expect("query");
             assert_eq!(found.as_deref(), Some(table), "missing table {table}");
         }
-        assert_eq!(db.schema_version().await.expect("version"), 4);
+        assert_eq!(
+            db.schema_version().await.expect("version"),
+            EXPECTED_SCHEMA_VERSION
+        );
     }
 
     #[tokio::test]

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-change-repair-progress-status"
+description = "Enables the change_repair_progress_status command without any pre-configured scope."
+commands.allow = ["change_repair_progress_status"]
+
+[[permission]]
+identifier = "deny-change-repair-progress-status"
+description = "Denies the change_repair_progress_status command without any pre-configured scope."
+commands.deny = ["change_repair_progress_status"]

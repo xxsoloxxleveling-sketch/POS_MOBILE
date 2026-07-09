@@ -5,7 +5,7 @@ use serde::Serialize;
 use super::{Database, DatabaseError};
 
 /// Latest schema version this build expects after all embedded migrations run.
-pub const EXPECTED_SCHEMA_VERSION: i64 = 4;
+pub const EXPECTED_SCHEMA_VERSION: i64 = 5;
 
 /// Snapshot of database health, safe to return to the frontend.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]

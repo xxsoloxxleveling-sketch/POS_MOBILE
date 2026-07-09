@@ -183,6 +183,12 @@
           "markdownDescription": "Enables the adjust_item_stock command without any pre-configured scope."
         },
         {
+          "description": "Enables the approve_repair_estimate command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-approve-repair-estimate",
+          "markdownDescription": "Enables the approve_repair_estimate command without any pre-configured scope."
+        },
+        {
           "description": "Enables the archive_item command without any pre-configured scope.",
           "type": "string",
           "const": "allow-archive-item",
@@ -201,10 +207,28 @@
           "markdownDescription": "Enables the cancel_purchase command without any pre-configured scope."
         },
         {
+          "description": "Enables the cancel_repair command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-cancel-repair",
+          "markdownDescription": "Enables the cancel_repair command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the change_repair_progress_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-change-repair-progress-status",
+          "markdownDescription": "Enables the change_repair_progress_status command without any pre-configured scope."
+        },
+        {
           "description": "Enables the checkout_sale command without any pre-configured scope.",
           "type": "string",
           "const": "allow-checkout-sale",
           "markdownDescription": "Enables the checkout_sale command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the consume_repair_part command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-consume-repair-part",
+          "markdownDescription": "Enables the consume_repair_part command without any pre-configured scope."
         },
         {
           "description": "Enables the create_brand command without any pre-configured scope.",
@@ -255,6 +279,12 @@
           "markdownDescription": "Enables the create_purchase command without any pre-configured scope."
         },
         {
+          "description": "Enables the create_repair command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-create-repair",
+          "markdownDescription": "Enables the create_repair command without any pre-configured scope."
+        },
+        {
           "description": "Enables the create_supplier command without any pre-configured scope.",
           "type": "string",
           "const": "allow-create-supplier",
@@ -289,6 +319,12 @@
           "type": "string",
           "const": "allow-deactivate-supplier",
           "markdownDescription": "Enables the deactivate_supplier command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the deliver_repair command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-deliver-repair",
+          "markdownDescription": "Enables the deliver_repair command without any pre-configured scope."
         },
         {
           "description": "Enables the get_application_info command without any pre-configured scope.",
@@ -343,6 +379,30 @@
           "type": "string",
           "const": "allow-get-purchase",
           "markdownDescription": "Enables the get_purchase command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_repair command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-repair",
+          "markdownDescription": "Enables the get_repair command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_repair_estimate command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-repair-estimate",
+          "markdownDescription": "Enables the get_repair_estimate command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_repair_job_sheet command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-repair-job-sheet",
+          "markdownDescription": "Enables the get_repair_job_sheet command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_repair_receipt command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-repair-receipt",
+          "markdownDescription": "Enables the get_repair_receipt command without any pre-configured scope."
         },
         {
           "description": "Enables the get_sale command without any pre-configured scope.",
@@ -429,6 +489,12 @@
           "markdownDescription": "Enables the list_purchases command without any pre-configured scope."
         },
         {
+          "description": "Enables the list_repairs command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-list-repairs",
+          "markdownDescription": "Enables the list_repairs command without any pre-configured scope."
+        },
+        {
           "description": "Enables the list_sales command without any pre-configured scope.",
           "type": "string",
           "const": "allow-list-sales",
@@ -445,6 +511,18 @@
           "type": "string",
           "const": "allow-lookup-barcode",
           "markdownDescription": "Enables the lookup_barcode command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the mark_repair_unrepairable command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-mark-repair-unrepairable",
+          "markdownDescription": "Enables the mark_repair_unrepairable command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the quote_repair_estimate command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-quote-repair-estimate",
+          "markdownDescription": "Enables the quote_repair_estimate command without any pre-configured scope."
         },
         {
           "description": "Enables the quote_sale command without any pre-configured scope.",
@@ -495,10 +573,46 @@
           "markdownDescription": "Enables the receive_purchase command without any pre-configured scope."
         },
         {
+          "description": "Enables the record_repair_advance_payment command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-record-repair-advance-payment",
+          "markdownDescription": "Enables the record_repair_advance_payment command without any pre-configured scope."
+        },
+        {
           "description": "Enables the record_sale_return command without any pre-configured scope.",
           "type": "string",
           "const": "allow-record-sale-return",
           "markdownDescription": "Enables the record_sale_return command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the refund_repair_advance command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-refund-repair-advance",
+          "markdownDescription": "Enables the refund_repair_advance command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the reject_repair_estimate command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-reject-repair-estimate",
+          "markdownDescription": "Enables the reject_repair_estimate command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the remove_repair_labor_line command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-remove-repair-labor-line",
+          "markdownDescription": "Enables the remove_repair_labor_line command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the remove_unconsumed_repair_part command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-remove-unconsumed-repair-part",
+          "markdownDescription": "Enables the remove_unconsumed_repair_part command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the restore_repair_part command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-restore-repair-part",
+          "markdownDescription": "Enables the restore_repair_part command without any pre-configured scope."
         },
         {
           "description": "Enables the search_pos_items command without any pre-configured scope.",
@@ -555,6 +669,18 @@
           "markdownDescription": "Enables the update_purchase command without any pre-configured scope."
         },
         {
+          "description": "Enables the update_repair_diagnosis command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-update-repair-diagnosis",
+          "markdownDescription": "Enables the update_repair_diagnosis command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the update_repair_intake command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-update-repair-intake",
+          "markdownDescription": "Enables the update_repair_intake command without any pre-configured scope."
+        },
+        {
           "description": "Enables the update_store_settings command without any pre-configured scope.",
           "type": "string",
           "const": "allow-update-store-settings",
@@ -567,10 +693,28 @@
           "markdownDescription": "Enables the update_supplier command without any pre-configured scope."
         },
         {
+          "description": "Enables the upsert_repair_labor_line command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-upsert-repair-labor-line",
+          "markdownDescription": "Enables the upsert_repair_labor_line command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the upsert_repair_part command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-upsert-repair-part",
+          "markdownDescription": "Enables the upsert_repair_part command without any pre-configured scope."
+        },
+        {
           "description": "Denies the adjust_item_stock command without any pre-configured scope.",
           "type": "string",
           "const": "deny-adjust-item-stock",
           "markdownDescription": "Denies the adjust_item_stock command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the approve_repair_estimate command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-approve-repair-estimate",
+          "markdownDescription": "Denies the approve_repair_estimate command without any pre-configured scope."
         },
         {
           "description": "Denies the archive_item command without any pre-configured scope.",
@@ -591,10 +735,28 @@
           "markdownDescription": "Denies the cancel_purchase command without any pre-configured scope."
         },
         {
+          "description": "Denies the cancel_repair command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-cancel-repair",
+          "markdownDescription": "Denies the cancel_repair command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the change_repair_progress_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-change-repair-progress-status",
+          "markdownDescription": "Denies the change_repair_progress_status command without any pre-configured scope."
+        },
+        {
           "description": "Denies the checkout_sale command without any pre-configured scope.",
           "type": "string",
           "const": "deny-checkout-sale",
           "markdownDescription": "Denies the checkout_sale command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the consume_repair_part command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-consume-repair-part",
+          "markdownDescription": "Denies the consume_repair_part command without any pre-configured scope."
         },
         {
           "description": "Denies the create_brand command without any pre-configured scope.",
@@ -645,6 +807,12 @@
           "markdownDescription": "Denies the create_purchase command without any pre-configured scope."
         },
         {
+          "description": "Denies the create_repair command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-create-repair",
+          "markdownDescription": "Denies the create_repair command without any pre-configured scope."
+        },
+        {
           "description": "Denies the create_supplier command without any pre-configured scope.",
           "type": "string",
           "const": "deny-create-supplier",
@@ -679,6 +847,12 @@
           "type": "string",
           "const": "deny-deactivate-supplier",
           "markdownDescription": "Denies the deactivate_supplier command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the deliver_repair command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-deliver-repair",
+          "markdownDescription": "Denies the deliver_repair command without any pre-configured scope."
         },
         {
           "description": "Denies the get_application_info command without any pre-configured scope.",
@@ -733,6 +907,30 @@
           "type": "string",
           "const": "deny-get-purchase",
           "markdownDescription": "Denies the get_purchase command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_repair command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-repair",
+          "markdownDescription": "Denies the get_repair command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_repair_estimate command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-repair-estimate",
+          "markdownDescription": "Denies the get_repair_estimate command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_repair_job_sheet command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-repair-job-sheet",
+          "markdownDescription": "Denies the get_repair_job_sheet command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_repair_receipt command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-repair-receipt",
+          "markdownDescription": "Denies the get_repair_receipt command without any pre-configured scope."
         },
         {
           "description": "Denies the get_sale command without any pre-configured scope.",
@@ -819,6 +1017,12 @@
           "markdownDescription": "Denies the list_purchases command without any pre-configured scope."
         },
         {
+          "description": "Denies the list_repairs command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-list-repairs",
+          "markdownDescription": "Denies the list_repairs command without any pre-configured scope."
+        },
+        {
           "description": "Denies the list_sales command without any pre-configured scope.",
           "type": "string",
           "const": "deny-list-sales",
@@ -835,6 +1039,18 @@
           "type": "string",
           "const": "deny-lookup-barcode",
           "markdownDescription": "Denies the lookup_barcode command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the mark_repair_unrepairable command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-mark-repair-unrepairable",
+          "markdownDescription": "Denies the mark_repair_unrepairable command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the quote_repair_estimate command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-quote-repair-estimate",
+          "markdownDescription": "Denies the quote_repair_estimate command without any pre-configured scope."
         },
         {
           "description": "Denies the quote_sale command without any pre-configured scope.",
@@ -885,10 +1101,46 @@
           "markdownDescription": "Denies the receive_purchase command without any pre-configured scope."
         },
         {
+          "description": "Denies the record_repair_advance_payment command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-record-repair-advance-payment",
+          "markdownDescription": "Denies the record_repair_advance_payment command without any pre-configured scope."
+        },
+        {
           "description": "Denies the record_sale_return command without any pre-configured scope.",
           "type": "string",
           "const": "deny-record-sale-return",
           "markdownDescription": "Denies the record_sale_return command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the refund_repair_advance command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-refund-repair-advance",
+          "markdownDescription": "Denies the refund_repair_advance command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the reject_repair_estimate command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-reject-repair-estimate",
+          "markdownDescription": "Denies the reject_repair_estimate command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the remove_repair_labor_line command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-remove-repair-labor-line",
+          "markdownDescription": "Denies the remove_repair_labor_line command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the remove_unconsumed_repair_part command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-remove-unconsumed-repair-part",
+          "markdownDescription": "Denies the remove_unconsumed_repair_part command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the restore_repair_part command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-restore-repair-part",
+          "markdownDescription": "Denies the restore_repair_part command without any pre-configured scope."
         },
         {
           "description": "Denies the search_pos_items command without any pre-configured scope.",
@@ -945,6 +1197,18 @@
           "markdownDescription": "Denies the update_purchase command without any pre-configured scope."
         },
         {
+          "description": "Denies the update_repair_diagnosis command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-update-repair-diagnosis",
+          "markdownDescription": "Denies the update_repair_diagnosis command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the update_repair_intake command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-update-repair-intake",
+          "markdownDescription": "Denies the update_repair_intake command without any pre-configured scope."
+        },
+        {
           "description": "Denies the update_store_settings command without any pre-configured scope.",
           "type": "string",
           "const": "deny-update-store-settings",
@@ -955,6 +1219,18 @@
           "type": "string",
           "const": "deny-update-supplier",
           "markdownDescription": "Denies the update_supplier command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the upsert_repair_labor_line command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-upsert-repair-labor-line",
+          "markdownDescription": "Denies the upsert_repair_labor_line command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the upsert_repair_part command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-upsert-repair-part",
+          "markdownDescription": "Denies the upsert_repair_part command without any pre-configured scope."
         },
         {
           "description": "Default core plugins set.\n#### This default permission set includes:\n\n- `core:path:default`\n- `core:event:default`\n- `core:window:default`\n- `core:webview:default`\n- `core:app:default`\n- `core:image:default`\n- `core:resources:default`\n- `core:menu:default`\n- `core:tray:default`",

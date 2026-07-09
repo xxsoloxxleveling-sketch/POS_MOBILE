@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-get-repair-estimate"
+description = "Enables the get_repair_estimate command without any pre-configured scope."
+commands.allow = ["get_repair_estimate"]
+
+[[permission]]
+identifier = "deny-get-repair-estimate"
+description = "Denies the get_repair_estimate command without any pre-configured scope."
+commands.deny = ["get_repair_estimate"]
