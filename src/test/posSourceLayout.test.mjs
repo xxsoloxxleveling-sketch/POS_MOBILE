@@ -69,7 +69,7 @@ test('Review step does not render payment fields or checkout controls', () => {
 });
 
 test('Empty cart disables Next and Hold appears only in Review step', () => {
-  assert.match(reviewStepSource, /onClick=\{goToPayment\} disabled=\{loading \|\| cart\.length === 0\}/);
+  assert.match(reviewStepSource, /onClick=\{goToPayment\} disabled=\{loading \|\| reviewInvalid\}/);
   assert.match(reviewStepSource, /Hold sale/);
   assert.match(reviewStepSource, /onClick=\{holdSale\} disabled=\{persistentDisabled \|\| !desktopEnabled\}/);
   assert.doesNotMatch(paymentStepSource, /Hold sale/);
@@ -116,9 +116,11 @@ test('Checkout appears only in Payment step and browser preview cannot invoke ch
   assert.match(paymentStepSource, /onClick=\{checkout\} disabled=\{!desktopEnabled \|\| loading \|\| paymentInvalid\}/);
   assert.match(paymentStepSource, /loading \? 'Checking out\.\.\.' : 'Checkout'/);
   assert.doesNotMatch(reviewStepSource, /onClick=\{checkout\}/);
+  assert.match(source, /if \(!currentQuote\) \{\s*setError\(quoteError \? 'Unable to calculate total\. Retry\.' : 'Calculating total\.\.\.'\);\s*return;\s*\}/);
 });
 
 test('Credit checkout still requires a persisted customer before submission', () => {
+  assert.match(source, /quoteTotal === null/);
   assert.match(source, /creditMinor > 0\s+\? customerId === null \|\| cashMinor \+ cardMinor \+ creditMinor !== quoteTotal/);
   assert.match(paymentStepSource, /Select a saved customer before using credit\./);
 });
@@ -142,9 +144,100 @@ test('Existing checkout request shape is unchanged', () => {
   assert.match(checkoutSource, /idempotencyKey,/);
 });
 
-test('POS review and payment totals use backend quote state', () => {
+test('POS quote total is null when no current backend quote exists', () => {
   assert.match(source, /salesClient\s+\.quote\(\{ saleDiscountMinor, lines: lineRequests \}\)/);
-  assert.match(source, /quote && !quote\.previewUnavailable \? quote\.grandTotalMinor : estimate\.total/);
-  assert.match(source, /quoteLoading \? 'Quoting\.\.\.' : formatMoney\(quoteTax\)/);
+  assert.match(source, /const currentQuote =\s+quote && !quote\.previewUnavailable && quoteIntentKey === quoteCurrentIntentKey && !quoteLoading && !quoteError\s+\? quote\s+: null;/);
+  assert.match(source, /const quoteTotal = currentQuote \? currentQuote\.grandTotalMinor : null;/);
+  assert.doesNotMatch(source, /quote && !quote\.previewUnavailable \? quote\.grandTotalMinor : estimate\.total/);
+  assert.doesNotMatch(source, /const quoteTotal = .*estimate\.total/);
   assert.doesNotMatch(source, /<span>Tax<\/span><span>\{formatMoney\(0\)\}<\/span>/);
+});
+
+test('Frontend estimate cannot make payment valid', () => {
+  const paymentInvalidSource = between('const paymentInvalid =', 'const changeDueMinor =');
+  assert.match(paymentInvalidSource, /quoteTotal === null/);
+  assert.match(paymentInvalidSource, /quoteLoading/);
+  assert.match(paymentInvalidSource, /quoteStale/);
+  assert.match(paymentInvalidSource, /!!quoteError/);
+  assert.match(paymentInvalidSource, /cashMinor \+ cardMinor < quoteTotal/);
+  assert.doesNotMatch(paymentInvalidSource, /estimate\.total/);
+  assert.match(source, /const quoteGrandTotalLabel = quoteTotal === null \? quoteStatusText : formatMoney\(quoteTotal\);/);
+});
+
+test('Next is disabled during the debounce window and quote failures', () => {
+  const reviewInvalidSource = between('const reviewInvalid =', 'const persistentDisabled =');
+  assert.match(source, /setQuoteLoading\(true\);\s+setQuoteError\(null\);\s+const handle = window\.setTimeout/);
+  assert.match(reviewInvalidSource, /cart\.length === 0/);
+  assert.match(reviewInvalidSource, /!currentQuote/);
+  assert.match(reviewInvalidSource, /quoteLoading/);
+  assert.match(reviewInvalidSource, /quoteStale/);
+  assert.match(reviewInvalidSource, /!!quoteError/);
+  assert.match(reviewStepSource, /disabled=\{loading \|\| reviewInvalid\}/);
+  assert.match(source, /Unable to calculate total\. Retry\./);
+  assert.match(source, /Calculating total\.\.\./);
+});
+
+test('Checkout is disabled during the debounce window and quote failures', () => {
+  const paymentInvalidSource = between('const paymentInvalid =', 'const changeDueMinor =');
+  assert.match(paymentInvalidSource, /quoteTotal === null/);
+  assert.match(paymentInvalidSource, /quoteLoading/);
+  assert.match(paymentInvalidSource, /quoteStale/);
+  assert.match(paymentInvalidSource, /!!quoteError/);
+  assert.match(paymentStepSource, /disabled=\{!desktopEnabled \|\| loading \|\| paymentInvalid\}/);
+});
+
+test('Changing quantity or line discount immediately makes the prior quote stale', () => {
+  assert.match(source, /const lineRequests = useMemo\(\(\) => buildCheckoutLineRequests\(cart\), \[cart\]\);/);
+  assert.match(source, /const quoteCurrentIntentKey = useMemo\(/);
+  assert.match(source, /const quoteStale = cart\.length > 0 && quoteIntentKey !== quoteCurrentIntentKey;/);
+  assert.match(source, /adjustLineQuantity\(current, line\.item\.id, -1\)/);
+  assert.match(source, /setLineQuantity\(current, line\.item\.id, event\.target\.value\)/);
+  assert.match(source, /lineDiscountMinor: toMinor\(event\.target\.value\)/);
+});
+
+test('Changing sale discount immediately makes the prior quote stale', () => {
+  assert.match(source, /makeQuoteIntentKey\(saleDiscountMinor, lineRequests\)/);
+  assert.match(source, /onChange=\{\(event\) => setSaleDiscountMinor\(toMinor\(event\.target\.value\)\)\}/);
+  assert.match(source, /\[lineRequests, saleDiscountMinor\]/);
+});
+
+test('Older quote responses cannot overwrite a newer quote', () => {
+  assert.match(source, /const quoteRequestIdRef = useRef\(0\);/);
+  assert.match(source, /const requestId = quoteRequestIdRef\.current \+ 1;\s+quoteRequestIdRef\.current = requestId;/);
+  assert.match(source, /const requestIntentKey = quoteCurrentIntentKey;/);
+  assert.match(source, /if \(!cancelled && quoteRequestIdRef\.current === requestId && requestIntentKey === quoteCurrentIntentKey\) \{\s+setQuote\(nextQuote\);\s+setQuoteIntentKey\(requestIntentKey\);/);
+  assert.match(source, /if \(!cancelled && quoteRequestIdRef\.current === requestId && requestIntentKey === quoteCurrentIntentKey\) \{\s+setQuoteLoading\(false\);/);
+});
+
+test('Current quote grand total enables correct reconciliation and incorrect reconciliation remains invalid', () => {
+  const paymentInvalidSource = between('const paymentInvalid =', 'const changeDueMinor =');
+  assert.match(source, /const quoteTotal = currentQuote \? currentQuote\.grandTotalMinor : null;/);
+  assert.match(paymentInvalidSource, /cashMinor \+ cardMinor \+ creditMinor !== quoteTotal/);
+  assert.match(paymentInvalidSource, /cashMinor \+ cardMinor < quoteTotal/);
+  assert.match(paymentInvalidSource, /cardMinor > quoteTotal/);
+});
+
+test('Returning from Payment, editing the cart, and going forward requires a new quote', () => {
+  const backHandlerSource = between('const goToReview = () => {', 'const paymentInvalid =');
+  assert.doesNotMatch(backHandlerSource, /setQuote/);
+  assert.match(source, /const currentQuote =\s+quote && !quote\.previewUnavailable && quoteIntentKey === quoteCurrentIntentKey && !quoteLoading && !quoteError\s+\? quote\s+: null;/);
+  assert.match(source, /if \(!currentQuote\) \{\s+setError\(quoteError \? 'Unable to calculate total\. Retry\.' : 'Calculating total\.\.\.'\);\s+return;\s*\}/);
+});
+
+test('Browser preview performs no quote or checkout invoke and exposes unavailable authoritative quote', () => {
+  assert.match(source, /const desktopEnabled = isRunningInsideTauri\(\);/);
+  assert.match(source, /quote\?\.previewUnavailable/);
+  assert.match(source, /Authoritative desktop quote unavailable in browser preview\./);
+  assert.match(source, /quote && !quote\.previewUnavailable/);
+  assert.match(source, /disabled=\{!desktopEnabled \|\| loading \|\| paymentInvalid\}/);
+});
+
+test('Existing two-step state preservation remains intact while quote freshness is enforced', () => {
+  const backHandlerSource = between('const goToReview = () => {', 'const paymentInvalid =');
+  assert.doesNotMatch(backHandlerSource, /setCart/);
+  assert.doesNotMatch(backHandlerSource, /setCashMinor/);
+  assert.doesNotMatch(backHandlerSource, /setCardMinor/);
+  assert.doesNotMatch(backHandlerSource, /setCreditMinor/);
+  assert.match(source, /setCheckoutStep\('payment'\)/);
+  assert.match(source, /setCheckoutKey\(\(current\) => current \?\? makeIdempotencyKey\(\)\)/);
 });
