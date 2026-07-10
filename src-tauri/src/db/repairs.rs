@@ -2595,9 +2595,11 @@ impl Database {
         .fetch_one(executor)
         .await
         .map_err(|e| map_read_error("repair_payment_events", e))?;
-
-        let net_cash = gcash.saturating_sub(rcash);
-        let net_card = gcard.saturating_sub(rcard);
+        if rcash > gcash || rcard > gcard {
+            return Err(AppError::conflict());
+        }
+        let net_cash = checked_sub(gcash, rcash)?;
+        let net_card = checked_sub(gcard, rcard)?;
 
         Ok(RepairPaymentBreakdown {
             gross_cash_advance_minor: gcash,
@@ -4500,5 +4502,260 @@ mod tests {
             note: None,
         };
         db.deliver_repair(&req2).await.expect_err("should conflict");
+    }
+
+    #[tokio::test]
+    async fn payment_breakdown_fails_safely_on_excess_refund() {
+        let (_dir, db) = fresh_db().await;
+        let c_id = customer(&db, "Test", None).await;
+        let repair = repair_with_estimate(&db, c_id).await;
+
+        let mut tx = db.pool().begin().await.unwrap();
+        db.insert_payment_event(
+            &mut tx,
+            PaymentEventInsert {
+                repair_id: repair.row.id,
+                operation_id: 1,
+                event_type: "advance_payment",
+                stage: "advance",
+                cash: 100,
+                card: 0,
+                card_reference: None,
+                reason: None,
+            },
+        )
+        .await
+        .unwrap();
+
+        db.insert_payment_event(
+            &mut tx,
+            PaymentEventInsert {
+                repair_id: repair.row.id,
+                operation_id: 2,
+                event_type: "advance_refund",
+                stage: "advance",
+                cash: 200,
+                card: 0,
+                card_reference: None,
+                reason: None,
+            },
+        )
+        .await
+        .unwrap();
+
+        tx.commit().await.unwrap();
+
+        let err = db
+            .quote_repair_settlement(&RepairSettlementQuoteRequest {
+                repair_id: repair.row.id,
+                final_cash_amount_minor: None,
+                final_card_amount_minor: None,
+                credit_due_minor: None,
+            })
+            .await
+            .expect_err("should fail due to excess refund");
+
+        assert_eq!(err.code, "conflict");
+    }
+
+    #[tokio::test]
+    async fn payment_breakdown_fails_safely_on_excess_card_refund() {
+        let (_dir, db) = fresh_db().await;
+        let c_id = customer(&db, "Test", None).await;
+        let repair = repair_with_estimate(&db, c_id).await;
+
+        let mut tx = db.pool().begin().await.unwrap();
+        db.insert_payment_event(
+            &mut tx,
+            PaymentEventInsert {
+                repair_id: repair.row.id,
+                operation_id: 1,
+                event_type: "advance_payment",
+                stage: "advance",
+                cash: 0,
+                card: 100,
+                card_reference: Some("ref"),
+                reason: None,
+            },
+        )
+        .await
+        .unwrap();
+
+        db.insert_payment_event(
+            &mut tx,
+            PaymentEventInsert {
+                repair_id: repair.row.id,
+                operation_id: 2,
+                event_type: "advance_refund",
+                stage: "advance",
+                cash: 0,
+                card: 200,
+                card_reference: Some("ref"),
+                reason: None,
+            },
+        )
+        .await
+        .unwrap();
+
+        tx.commit().await.unwrap();
+
+        let err = db
+            .quote_repair_settlement(&RepairSettlementQuoteRequest {
+                repair_id: repair.row.id,
+                final_cash_amount_minor: None,
+                final_card_amount_minor: None,
+                credit_due_minor: None,
+            })
+            .await
+            .expect_err("should fail due to excess refund");
+
+        assert_eq!(err.code, "conflict");
+    }
+
+    #[tokio::test]
+    async fn payment_breakdown_exact_refund_returns_zero() {
+        let (_dir, db) = fresh_db().await;
+        let c_id = customer(&db, "Test", None).await;
+        let repair = repair_with_estimate(&db, c_id).await;
+
+        let mut tx = db.pool().begin().await.unwrap();
+        db.insert_payment_event(
+            &mut tx,
+            PaymentEventInsert {
+                repair_id: repair.row.id,
+                operation_id: 1,
+                event_type: "advance_payment",
+                stage: "advance",
+                cash: 100,
+                card: 100,
+                card_reference: Some("ref"),
+                reason: None,
+            },
+        )
+        .await
+        .unwrap();
+
+        db.insert_payment_event(
+            &mut tx,
+            PaymentEventInsert {
+                repair_id: repair.row.id,
+                operation_id: 2,
+                event_type: "advance_refund",
+                stage: "advance",
+                cash: 100,
+                card: 100,
+                card_reference: Some("ref"),
+                reason: None,
+            },
+        )
+        .await
+        .unwrap();
+
+        tx.commit().await.unwrap();
+
+        let quote = db
+            .quote_repair_settlement(&RepairSettlementQuoteRequest {
+                repair_id: repair.row.id,
+                final_cash_amount_minor: None,
+                final_card_amount_minor: None,
+                credit_due_minor: None,
+            })
+            .await
+            .unwrap();
+
+        assert_eq!(quote.net_cash_advance_minor, 0);
+        assert_eq!(quote.net_card_advance_minor, 0);
+    }
+
+    #[tokio::test]
+    async fn payment_breakdown_valid_aggregation_remains_unchanged() {
+        let (_dir, db) = fresh_db().await;
+        let c_id = customer(&db, "Test", None).await;
+        let repair = repair_with_estimate(&db, c_id).await;
+
+        let mut tx = db.pool().begin().await.unwrap();
+        db.insert_payment_event(
+            &mut tx,
+            PaymentEventInsert {
+                repair_id: repair.row.id,
+                operation_id: 1,
+                event_type: "advance_payment",
+                stage: "advance",
+                cash: 200,
+                card: 300,
+                card_reference: Some("ref"),
+                reason: None,
+            },
+        )
+        .await
+        .unwrap();
+
+        db.insert_payment_event(
+            &mut tx,
+            PaymentEventInsert {
+                repair_id: repair.row.id,
+                operation_id: 2,
+                event_type: "advance_refund",
+                stage: "advance",
+                cash: 50,
+                card: 100,
+                card_reference: Some("ref"),
+                reason: None,
+            },
+        )
+        .await
+        .unwrap();
+
+        tx.commit().await.unwrap();
+
+        let quote = db
+            .quote_repair_settlement(&RepairSettlementQuoteRequest {
+                repair_id: repair.row.id,
+                final_cash_amount_minor: None,
+                final_card_amount_minor: None,
+                credit_due_minor: None,
+            })
+            .await
+            .unwrap();
+
+        assert_eq!(quote.net_cash_advance_minor, 150);
+        assert_eq!(quote.net_card_advance_minor, 200);
+    }
+
+    #[tokio::test]
+    async fn addition_overflow_fails_safely_rather_than_saturating() {
+        let (_dir, db) = fresh_db().await;
+        let c_id = customer(&db, "Test", None).await;
+        let repair = repair_with_estimate(&db, c_id).await;
+
+        let mut tx = db.pool().begin().await.unwrap();
+        db.insert_payment_event(
+            &mut tx,
+            PaymentEventInsert {
+                repair_id: repair.row.id,
+                operation_id: 1,
+                event_type: "advance_payment",
+                stage: "advance",
+                cash: i64::MAX,
+                card: 0,
+                card_reference: None,
+                reason: None,
+            },
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+
+        let err = db
+            .quote_repair_settlement(&RepairSettlementQuoteRequest {
+                repair_id: repair.row.id,
+                final_cash_amount_minor: Some(1),
+                final_card_amount_minor: None,
+                credit_due_minor: None,
+            })
+            .await
+            .expect_err("overflow should return validation error");
+
+        assert_eq!(err.code, "validation_error");
     }
 }

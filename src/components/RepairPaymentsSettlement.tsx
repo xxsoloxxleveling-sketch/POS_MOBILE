@@ -224,8 +224,8 @@ export function RepairPaymentsSettlementView({
   const [receiptDoc, setReceiptDoc] = useState<RepairDocument | null>(null);
 
 
-    const [busy, setBusy] = useState(false);
-  const [quoteState, setQuoteState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+  const [busy, setBusy] = useState(false);
+  const [quoteState, setQuoteState] = useState<{ status: 'idle' | 'loading' | 'ready' | 'error', intentKey: string | null }>({ status: 'idle', intentKey: null });
   const [quote, setQuote] = useState<RepairSettlementQuoteResponse | null>(null);
   const quoteSequenceRef = useRef(0);
 
@@ -250,15 +250,19 @@ export function RepairPaymentsSettlementView({
   const [deliverForm, setDeliverForm] = useState({ finalCashAmount: '', finalCardAmount: '', finalCardReference: '', creditDue: '', note: '' });
   const [deliverErrors, setDeliverErrors] = useState<any>({});
 
-    useEffect(() => {
-    if (!deliverOpen && !unrepairableOpen) {
-      setQuoteState('idle');
-      setQuote(null);
-      return;
-    }
+  const getSettlementIntentKey = () => {
+    if (!desktopEnabled || (!deliverOpen && !unrepairableOpen)) return null;
+    const op = deliverOpen ? 'deliver' : 'unrepairable';
+    const cash = parseOptionalMoneyToMinor(deliverForm.finalCashAmount).value || 0;
+    const card = parseOptionalMoneyToMinor(deliverForm.finalCardAmount).value || 0;
+    const credit = parseOptionalMoneyToMinor(deliverForm.creditDue).value || 0;
+    return `${op}:${detail.id}:${cash}:${card}:${credit}`;
+  };
+  const currentIntentKey = getSettlementIntentKey();
 
-    if (!desktopEnabled) {
-      setQuoteState('idle');
+  useEffect(() => {
+    if (!currentIntentKey) {
+      setQuoteState({ status: 'idle', intentKey: null });
       setQuote(null);
       return;
     }
@@ -268,7 +272,8 @@ export function RepairPaymentsSettlementView({
     const credit = parseOptionalMoneyToMinor(deliverForm.creditDue).value;
 
     const seq = ++quoteSequenceRef.current;
-    setQuoteState('loading');
+
+    setQuoteState(prev => prev.intentKey === currentIntentKey ? prev : { status: 'loading', intentKey: currentIntentKey });
 
     repairsClient.quoteRepairSettlement({
       repairId: detail.id,
@@ -278,15 +283,15 @@ export function RepairPaymentsSettlementView({
     }).then(q => {
       if (seq === quoteSequenceRef.current) {
         setQuote(q);
-        setQuoteState('ready');
+        setQuoteState(prev => prev.intentKey === currentIntentKey ? { status: 'ready', intentKey: currentIntentKey } : prev);
       }
     }).catch(e => {
       if (seq === quoteSequenceRef.current) {
-        setQuoteState('error');
+        setQuoteState(prev => prev.intentKey === currentIntentKey ? { status: 'error', intentKey: currentIntentKey } : prev);
         setQuote(null);
       }
     });
-  }, [deliverOpen, unrepairableOpen, desktopEnabled, deliverForm.finalCashAmount, deliverForm.finalCardAmount, deliverForm.creditDue, detail.id]);
+  }, [currentIntentKey, detail.id, deliverForm.finalCashAmount, deliverForm.finalCardAmount, deliverForm.creditDue]);
 
   const authTotal = authoritativeTotalMinor(detail);
   const netCash = detail.netCashAdvanceMinor ?? 0;
@@ -388,6 +393,12 @@ export function RepairPaymentsSettlementView({
   const handleUnrepairable = async () => {
     if (!desktopEnabled) return;
     setDeliverErrors({});
+
+    if (quoteState.intentKey !== currentIntentKey || quoteState.status !== 'ready') {
+      setDeliverErrors({ submit: 'Payment values changed. Wait for the updated settlement quote.' });
+      return;
+    }
+
     const result = validateDeliverRepairForm(deliverForm);
     if (!result.valid) {
       setDeliverErrors(result.errors);
@@ -420,6 +431,12 @@ export function RepairPaymentsSettlementView({
   const handleDeliver = async () => {
     if (!desktopEnabled) return;
     setDeliverErrors({});
+
+    if (quoteState.intentKey !== currentIntentKey || quoteState.status !== 'ready' || !quote?.canDeliver) {
+      setDeliverErrors({ submit: 'Payment values changed. Wait for the updated settlement quote.' });
+      return;
+    }
+
     const result = validateDeliverRepairForm(deliverForm);
     if (!result.valid) {
       setDeliverErrors(result.errors);
@@ -688,7 +705,7 @@ export function RepairPaymentsSettlementView({
 
           <div className="flex justify-end gap-2 pt-4">
             <Button variant="secondary" onClick={() => setDeliverOpen(false)} disabled={busy}>Close</Button>
-            <Button variant="primary" onClick={handleDeliver} disabled={!desktopEnabled || busy || quoteState === 'loading' || quoteState === 'error' || !quote?.canDeliver}>Confirm Delivery</Button>
+            <Button variant="primary" onClick={handleDeliver} disabled={!desktopEnabled || busy || quoteState.status === 'loading' || quoteState.status === 'error' || quoteState.intentKey !== currentIntentKey || !quote?.canDeliver}>Confirm Delivery</Button>
           </div>
         </div>
       </Dialog>
@@ -732,7 +749,7 @@ export function RepairPaymentsSettlementView({
 
           <div className="flex justify-end gap-2 pt-4">
             <Button variant="secondary" onClick={() => setUnrepairableOpen(false)} disabled={busy}>Close</Button>
-            <Button variant="danger" onClick={handleUnrepairable} disabled={!desktopEnabled || busy || quoteState === 'loading' || quoteState === 'error'}>Confirm Unrepairable</Button>
+            <Button variant="danger" onClick={handleUnrepairable} disabled={!desktopEnabled || busy || quoteState.status === 'loading' || quoteState.status === 'error' || quoteState.intentKey !== currentIntentKey}>Confirm Unrepairable</Button>
           </div>
         </div>
       </Dialog>
