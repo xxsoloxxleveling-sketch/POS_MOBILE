@@ -90,6 +90,10 @@ fn main() {
             "get_repair_job_sheet",
             "get_repair_estimate",
             "get_repair_receipt",
+            "record_customer_credit_payment",
+            "get_customer_credit_statement",
+            "get_customer_credit_summary",
+            "get_customer_credit_payment_receipt",
         ]),
     ))
     .expect("failed to build Tauri application manifest");

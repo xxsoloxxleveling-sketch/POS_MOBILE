@@ -114,7 +114,11 @@ pub fn run() {
             commands::repairs::mark_repair_unrepairable,
             commands::repairs::get_repair_job_sheet,
             commands::repairs::get_repair_estimate,
-            commands::repairs::get_repair_receipt
+            commands::repairs::get_repair_receipt,
+            commands::customer_credit::record_customer_credit_payment,
+            commands::customer_credit::get_customer_credit_statement,
+            commands::customer_credit::get_customer_credit_summary,
+            commands::customer_credit::get_customer_credit_payment_receipt
         ])
         .run(tauri::generate_context!())
         .expect("error while running Mobile Spare Parts POS");

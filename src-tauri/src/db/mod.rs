@@ -4,6 +4,7 @@
 //! created here with foreign-key enforcement, a busy timeout, and WAL journal
 //! mode. Migrations are forward-only and embedded at compile time.
 
+pub mod customer_credit;
 pub mod health;
 pub mod items;
 pub mod purchasing;

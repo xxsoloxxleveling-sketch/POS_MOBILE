@@ -1441,7 +1441,9 @@ impl Database {
         }
         if credit_due > 0 {
             let customer_id = request.customer_id.ok_or_else(AppError::payment_mismatch)?;
-            let previous = self.credit_balance(&mut tx, customer_id).await?;
+            let previous =
+                super::customer_credit::verify_and_calculate_credit_balance(&mut *tx, customer_id)
+                    .await?;
             let balance = checked_add(previous, credit_due)?;
             sqlx::query(&format!(
                 "INSERT INTO customer_credit_ledger \
@@ -1460,21 +1462,6 @@ impl Database {
         Ok(SaleReceipt {
             sale: self.get_sale(sale_id).await?,
         })
-    }
-
-    async fn credit_balance(
-        &self,
-        tx: &mut sqlx::Transaction<'_, Sqlite>,
-        customer_id: i64,
-    ) -> AppResult<i64> {
-        sqlx::query_scalar(
-            "SELECT COALESCE(SUM(CASE WHEN direction = 'increase' THEN amount_minor ELSE -amount_minor END), 0) \
-             FROM customer_credit_ledger WHERE customer_id = ?",
-        )
-        .bind(customer_id)
-        .fetch_one(&mut **tx)
-        .await
-        .map_err(|e| map_read_error("customer_credit_ledger", e))
     }
 
     async fn fetch_sale_row<'e, E>(&self, executor: E, id: i64) -> AppResult<SaleRow>
@@ -1832,7 +1819,9 @@ impl Database {
         }
         if credit_adjusted > 0 {
             let customer_id = sale.customer_id.ok_or_else(AppError::payment_mismatch)?;
-            let previous = self.credit_balance(&mut tx, customer_id).await?;
+            let previous =
+                super::customer_credit::verify_and_calculate_credit_balance(&mut *tx, customer_id)
+                    .await?;
             if credit_adjusted > previous {
                 return Err(AppError::payment_mismatch());
             }

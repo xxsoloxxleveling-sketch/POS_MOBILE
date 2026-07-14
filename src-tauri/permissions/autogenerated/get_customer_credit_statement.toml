@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-get-customer-credit-statement"
+description = "Enables the get_customer_credit_statement command without any pre-configured scope."
+commands.allow = ["get_customer_credit_statement"]
+
+[[permission]]
+identifier = "deny-get-customer-credit-statement"
+description = "Denies the get_customer_credit_statement command without any pre-configured scope."
+commands.deny = ["get_customer_credit_statement"]

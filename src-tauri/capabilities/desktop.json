@@ -94,6 +94,10 @@
     "allow-mark-repair-unrepairable",
     "allow-get-repair-job-sheet",
     "allow-get-repair-estimate",
-    "allow-get-repair-receipt"
+    "allow-get-repair-receipt",
+    "allow-record-customer-credit-payment",
+    "allow-get-customer-credit-statement",
+    "allow-get-customer-credit-summary",
+    "allow-get-customer-credit-payment-receipt"
   ]
 }

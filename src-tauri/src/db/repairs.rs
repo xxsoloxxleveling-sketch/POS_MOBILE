@@ -2537,9 +2537,9 @@ impl Database {
         if !customer.is_active {
             return Err(AppError::validation());
         }
-        let previous = self
-            .repair_credit_balance(&mut **tx, row.customer_id)
-            .await?;
+        let previous =
+            super::customer_credit::verify_and_calculate_credit_balance(&mut **tx, row.customer_id)
+                .await?;
         let next = checked_add(previous, credit)?;
         if let Some(limit) = customer.credit_limit_minor {
             if next > limit {
@@ -2559,20 +2559,6 @@ impl Database {
         .await
         .map_err(|e| map_write_error("customer_credit_ledger", e))?;
         Ok(())
-    }
-
-    async fn repair_credit_balance<'e, E>(&self, executor: E, customer_id: i64) -> AppResult<i64>
-    where
-        E: sqlx::Executor<'e, Database = Sqlite>,
-    {
-        sqlx::query_scalar(
-            "SELECT COALESCE(SUM(CASE WHEN direction = 'increase' THEN amount_minor ELSE -amount_minor END), 0) \
-             FROM customer_credit_ledger WHERE customer_id = ?",
-        )
-        .bind(customer_id)
-        .fetch_one(executor)
-        .await
-        .map_err(|e| map_read_error("customer_credit_ledger", e))
     }
 
     async fn payment_breakdown<'e, E>(

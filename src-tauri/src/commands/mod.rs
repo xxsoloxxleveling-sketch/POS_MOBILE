@@ -1,4 +1,5 @@
 pub mod application;
+pub mod customer_credit;
 pub mod database;
 pub mod inventory;
 pub mod purchasing;

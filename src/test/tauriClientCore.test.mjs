@@ -63,11 +63,11 @@ test('database-health payloads map to typed safe values', () => {
   assert.deepEqual(
     normalizeDatabaseHealth({
       healthy: true,
-      schemaVersion: 5,
+      schemaVersion: 6,
       foreignKeysEnabled: true,
       integrityOk: true,
     }),
-    { healthy: true, schemaVersion: 5, foreignKeysEnabled: true, integrityOk: true },
+    { healthy: true, schemaVersion: 6, foreignKeysEnabled: true, integrityOk: true },
   );
   assert.deepEqual(normalizeDatabaseHealth(undefined), {
     healthy: false,
@@ -78,8 +78,8 @@ test('database-health payloads map to typed safe values', () => {
 });
 
 test('schema version normalizes to a finite integer', () => {
-  assert.equal(EXPECTED_SCHEMA_VERSION, 5);
-  assert.equal(normalizeSchemaVersion(5), 5);
+  assert.equal(EXPECTED_SCHEMA_VERSION, 6);
+  assert.equal(normalizeSchemaVersion(6), 6);
   assert.equal(normalizeSchemaVersion(undefined), 0);
   assert.equal(normalizeSchemaVersion('nope'), 0);
 });

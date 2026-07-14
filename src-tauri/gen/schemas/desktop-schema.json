@@ -345,6 +345,24 @@
           "markdownDescription": "Enables the get_category command without any pre-configured scope."
         },
         {
+          "description": "Enables the get_customer_credit_payment_receipt command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-customer-credit-payment-receipt",
+          "markdownDescription": "Enables the get_customer_credit_payment_receipt command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_customer_credit_statement command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-customer-credit-statement",
+          "markdownDescription": "Enables the get_customer_credit_statement command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_customer_credit_summary command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-customer-credit-summary",
+          "markdownDescription": "Enables the get_customer_credit_summary command without any pre-configured scope."
+        },
+        {
           "description": "Enables the get_database_health command without any pre-configured scope.",
           "type": "string",
           "const": "allow-get-database-health",
@@ -577,6 +595,12 @@
           "type": "string",
           "const": "allow-receive-purchase",
           "markdownDescription": "Enables the receive_purchase command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the record_customer_credit_payment command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-record-customer-credit-payment",
+          "markdownDescription": "Enables the record_customer_credit_payment command without any pre-configured scope."
         },
         {
           "description": "Enables the record_repair_advance_payment command without any pre-configured scope.",
@@ -879,6 +903,24 @@
           "markdownDescription": "Denies the get_category command without any pre-configured scope."
         },
         {
+          "description": "Denies the get_customer_credit_payment_receipt command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-customer-credit-payment-receipt",
+          "markdownDescription": "Denies the get_customer_credit_payment_receipt command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_customer_credit_statement command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-customer-credit-statement",
+          "markdownDescription": "Denies the get_customer_credit_statement command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_customer_credit_summary command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-customer-credit-summary",
+          "markdownDescription": "Denies the get_customer_credit_summary command without any pre-configured scope."
+        },
+        {
           "description": "Denies the get_database_health command without any pre-configured scope.",
           "type": "string",
           "const": "deny-get-database-health",
@@ -1111,6 +1153,12 @@
           "type": "string",
           "const": "deny-receive-purchase",
           "markdownDescription": "Denies the receive_purchase command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the record_customer_credit_payment command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-record-customer-credit-payment",
+          "markdownDescription": "Denies the record_customer_credit_payment command without any pre-configured scope."
         },
         {
           "description": "Denies the record_repair_advance_payment command without any pre-configured scope.",
