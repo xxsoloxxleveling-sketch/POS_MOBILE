@@ -64,10 +64,22 @@ export interface InventoryValuationReport {
   excludedInactiveItemCount: number;
 }
 
+export type ExportReport =
+  | 'profit_loss'
+  | 'payment_reconciliation'
+  | 'inventory_valuation'
+  | 'customer_credit_summary'
+  | 'customer_credit_outstanding'
+  | 'customer_credit_aging';
+export type ExportFormat = 'csv' | 'pdf';
+export interface ExportRequest { report: ExportReport; format: ExportFormat; range?: ReportDateRange }
+export interface ExportResponse { status: 'saved' | 'cancelled'; fileName: string | null }
+
 interface ReportsClient {
   getProfitLoss: (range: ReportDateRange) => Promise<ProfitLossReport>;
   getPaymentReconciliation: (range: ReportDateRange) => Promise<PaymentReconciliationReport>;
   getInventoryValuation: () => Promise<InventoryValuationReport>;
+  exportReport: (request: ExportRequest) => Promise<ExportResponse>;
 }
 
 export const reportsClient: ReportsClient = createReportsClient({

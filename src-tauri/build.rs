@@ -100,6 +100,7 @@ fn main() {
             "get_profit_loss_report",
             "get_payment_reconciliation_report",
             "get_inventory_valuation_report",
+            "export_report",
             "get_expense_categories",
             "list_expenses",
             "record_expense",

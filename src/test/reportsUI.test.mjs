@@ -39,3 +39,13 @@ test('React displays backend totals and does not derive profit or payment totals
   assert.doesNotMatch(workspace, /grossSalesMinor\s*-/);
   assert.doesNotMatch(workspace, /totalIncomingMinor\s*-/);
 });
+
+test('report exports use the typed backend client and are disabled in browser preview', () => {
+  assert.match(workspace, /reportsClient\.exportReport/);
+  assert.match(workspace, /runExport\('csv'\)/);
+  assert.match(workspace, /runExport\('pdf'\)/);
+  assert.match(workspace, /disabled={!desktopEnabled/);
+  assert.match(workspace, /Boolean\(exportBusy\)/);
+  assert.match(workspace, /Export selected report as CSV/);
+  assert.match(workspace, /Export selected report as PDF/);
+});

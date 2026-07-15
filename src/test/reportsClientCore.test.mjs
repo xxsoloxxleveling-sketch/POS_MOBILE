@@ -7,6 +7,7 @@ test('report command names stay aligned with the backend', () => {
     getProfitLossReport: 'get_profit_loss_report',
     getPaymentReconciliationReport: 'get_payment_reconciliation_report',
     getInventoryValuationReport: 'get_inventory_valuation_report',
+    exportReport: 'export_report',
   });
 });
 
@@ -24,10 +25,12 @@ test('desktop report client sends typed argument shapes', async () => {
   await client.getProfitLoss(range);
   await client.getPaymentReconciliation(range);
   await client.getInventoryValuation();
+  await client.exportReport({ report: 'profit_loss', format: 'csv', range });
   assert.deepEqual(calls, [
     [REPORT_COMMANDS.getProfitLossReport, { range }],
     [REPORT_COMMANDS.getPaymentReconciliationReport, { range }],
     [REPORT_COMMANDS.getInventoryValuationReport, undefined],
+    [REPORT_COMMANDS.exportReport, { request: { report: 'profit_loss', format: 'csv', range } }],
   ]);
 });
 
@@ -42,6 +45,13 @@ test('browser preview returns empty read-only reports without invoking', async (
   assert.equal((await client.getProfitLoss(range)).grossSalesMinor, 0);
   assert.deepEqual((await client.getPaymentReconciliation(range)).rows, []);
   assert.equal((await client.getInventoryValuation()).inventoryValueMinor, 0);
+  assert.deepEqual(calls, []);
+});
+
+test('browser export is a safe no-op cancellation', async () => {
+  const calls = [];
+  const client = createReportsClient({ runningInsideTauri: false, invoke: async (...args) => calls.push(args), toClientError: (error) => error });
+  assert.deepEqual(await client.exportReport({ report: 'payment_reconciliation', format: 'pdf', range: { startDate: '2026-07-01', endDate: '2026-07-31' } }), { status: 'cancelled', fileName: null });
   assert.deepEqual(calls, []);
 });
 

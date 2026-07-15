@@ -7,14 +7,14 @@ phase plan.
 ## Checkpoint
 
 - Date: 2026-07-16.
-- Branch: `codex/phase-5d-reporting-foundation`.
+- Branch: `codex/phase-5e-reporting-exports`.
 - Application version: `0.1.0-rc.1`.
 - SQLite schema head: version 7.
-- Practical roadmap progress: about 80%. Core shop operations and the
+- Practical roadmap progress: about 85%. Core shop operations and the
   authoritative reporting foundation are implemented; dashboard analytics,
-  exports, backup/restore, audit review,
+  native report exports, backup/restore, audit review,
   and final release hardening remain.
-- Automated release gate: passing at this checkpoint.
+- Automated release gate: passing for the reporting-export batch.
 - Manual visual UI verification: browser-preview Reports checks passed at
   1280x720, 1024px, and 768px without page overflow or console errors. Native
   Tauri desktop acceptance remains pending.
@@ -28,7 +28,7 @@ phase plan.
 | 2 | Inventory, suppliers, purchasing, stock movements | Core complete | CSV import/export and broader operational exports remain. |
 | 3 | POS, sales, payments, held sales, returns, receipts | Core complete | Additional payment rails and final shop acceptance testing remain. |
 | 4 | Customers, repairs, credit, expenses, recurring expenses | Core complete | Broader customer-history UX and manual visual acceptance remain. |
-| 5 | Dashboard, profit/loss, reports, aging, exports | In progress | Dashboard metrics, inventory aging, broader operational reports, and PDF/CSV exports. Authoritative P&L, payment reconciliation, current inventory valuation, expense category totals, and customer-credit reports are connected. |
+| 5 | Dashboard, profit/loss, reports, aging, exports | In progress | Dashboard metrics, inventory aging, and broader operational reports remain. Authoritative P&L, payment reconciliation, current inventory valuation, customer-credit reports, and PDF/CSV exports are connected. |
 | 6 | Backup, restore, audit review, packaging, hardening | Partially started | NSIS packaging works. Backup/restore commands and UI, audit-log UI, performance testing, accessibility review, and release acceptance remain. |
 
 ## Implemented Workflows
@@ -55,7 +55,12 @@ phase plan.
 - Current active-inventory valuation at weighted-average cost, with zero and
   negative stock surfaced explicitly, plus customer-credit summary,
   outstanding, and aging views in Reports.
-- Least-privilege Tauri permissions for all 106 registered backend commands.
+- Native CSV and PDF export for profit/loss, payment reconciliation, current
+  inventory valuation, customer-credit summary, customer-credit outstanding,
+  and customer-credit aging. Exports re-run authoritative Rust report queries,
+  use the native save dialog, enforce the selected extension, and treat dialog
+  cancellation as a normal result.
+- Least-privilege Tauri permissions for all 107 registered backend commands.
 - Shared `Field` UI primitive used by inventory, purchasing, and expenses.
 
 ## Database
@@ -83,14 +88,16 @@ enforcement and `PRAGMA integrity_check` are covered.
 ## Checkpoint Validation
 
 - `npm.cmd run lint`: pass.
-- `npm.cmd test -- --run`: pass, 283 tests.
+- `npm.cmd test -- --run`: pass, 285 tests.
 - `npm.cmd run build`: pass.
 - `cargo fmt --check`: pass.
 - `cargo clippy --all-targets --all-features -- -D warnings`: pass.
-- `cargo test`: pass, 211 Rust tests.
-- `npm.cmd run tauri:build`: pass.
+- `cargo test --offline --lib -j 1`: pass, 214 Rust tests.
+- `npm.cmd run tauri:build`: pass; installer rebuilt with native dialog support.
 - Installer: `src-tauri/target/release/bundle/nsis/Mobile Spare Parts POS_0.1.0-rc.1_x64-setup.exe`.
-- Dependency changes: none.
+- Dependency changes: added `tauri-plugin-dialog` 2.7.1 for the native save
+  dialog; its transitive Windows dialog/filesystem support is recorded in
+  `Cargo.lock`. No frontend dependency was added.
 - Secret scan: no credentials found.
 - Generated command permissions and Tauri schemas are included; build output,
   local databases, local agent settings, and ad-hoc source archives are ignored.
@@ -101,7 +108,7 @@ enforcement and `PRAGMA integrity_check` are covered.
    dashboard state.
 2. Add inventory aging and the remaining purchase, supplier, repair-performance,
    stock-movement, and expense-detail reports.
-3. Add CSV/PDF exports with reconciliation tests.
+3. Add inventory aging and turnover reports from authoritative stock-movement history.
 4. Implement verified backup and restore plus audit-log review.
 5. Run manual desktop/tablet UI, keyboard, focus, reduced-motion, console, and
    real-shop acceptance checks.
@@ -118,4 +125,13 @@ enforcement and `PRAGMA integrity_check` are covered.
 - Expense history currently loads the latest 100 rows and has no filter/export
   controls yet.
 - Browser preview is read-only and intentionally returns empty persisted data.
+- Browser preview disables report export actions; native export is desktop-only.
+- CSV is UTF-8 with an Excel BOM, CRLF rows, RFC-4180-style quoting, integer
+  minor-unit columns, and formula-injection protection for user-controlled
+  fields. PDF generation uses a Rust-owned A4 writer with built-in Helvetica;
+  non-ASCII PDF text is rejected safely until a licensed embedded Unicode font
+  is added. CSV preserves Unicode safely.
+- Inventory valuation export is summary-only because the authoritative DTO has
+  no item-level rows. Customer-credit exports reflect the current append-only
+  ledger and are not date-filtered, matching the report UI.
 - Backup and restore are not exposed through backend commands or UI.

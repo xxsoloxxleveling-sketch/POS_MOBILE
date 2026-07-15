@@ -1,5 +1,6 @@
 use tauri::State;
 
+use crate::exports::{ExportRequest, ExportResponse};
 use crate::{
     db::{
         reports::{
@@ -32,4 +33,13 @@ pub async fn get_inventory_valuation_report(
     db: State<'_, Database>,
 ) -> AppResult<InventoryValuationReport> {
     db.get_inventory_valuation_report().await
+}
+
+#[tauri::command]
+pub async fn export_report(
+    request: ExportRequest,
+    app: tauri::AppHandle,
+    db: State<'_, Database>,
+) -> AppResult<ExportResponse> {
+    crate::exports::export_report(&app, &db, request).await
 }

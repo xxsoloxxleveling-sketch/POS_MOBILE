@@ -2,6 +2,7 @@ export const REPORT_COMMANDS = Object.freeze({
   getProfitLossReport: 'get_profit_loss_report',
   getPaymentReconciliationReport: 'get_payment_reconciliation_report',
   getInventoryValuationReport: 'get_inventory_valuation_report',
+  exportReport: 'export_report',
 });
 
 const emptyProfitLoss = (range) => ({
@@ -50,4 +51,6 @@ export const createReportsClient = (deps) => ({
     invokeOrPreview(deps, REPORT_COMMANDS.getPaymentReconciliationReport, { range }, emptyPayments(range)),
   getInventoryValuation: () =>
     invokeOrPreview(deps, REPORT_COMMANDS.getInventoryValuationReport, undefined, emptyInventory()),
+  exportReport: (request) =>
+    invokeOrPreview(deps, REPORT_COMMANDS.exportReport, { request }, { status: 'cancelled', fileName: null }),
 });

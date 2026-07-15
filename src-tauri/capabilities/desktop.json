@@ -6,6 +6,7 @@
   "platforms": ["windows"],
   "permissions": [
     "core:default",
+    "dialog:allow-save",
     "allow-get-application-info",
     "allow-initialize-database",
     "allow-get-database-health",
@@ -105,6 +106,7 @@
     "allow-get-profit-loss-report",
     "allow-get-payment-reconciliation-report",
     "allow-get-inventory-valuation-report",
+    "allow-export-report",
     "allow-get-expense-categories",
     "allow-list-expenses",
     "allow-record-expense",

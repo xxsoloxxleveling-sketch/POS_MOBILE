@@ -1,6 +1,7 @@
 pub mod commands;
 pub mod db;
 pub mod error;
+pub mod exports;
 pub mod state;
 
 use tauri::Manager;
@@ -9,6 +10,7 @@ use crate::db::Database;
 
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .manage(state::AppState::default())
         .setup(|app| {
             // Rust owns database startup: resolve the app-data path, open the
@@ -126,6 +128,7 @@ pub fn run() {
             commands::reports::get_profit_loss_report,
             commands::reports::get_payment_reconciliation_report,
             commands::reports::get_inventory_valuation_report,
+            commands::reports::export_report,
             commands::expenses::get_expense_categories,
             commands::expenses::list_expenses,
             commands::expenses::record_expense,

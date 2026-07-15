@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { BarChart3, CreditCard, PackageSearch, RefreshCw } from 'lucide-react';
 import { Badge, Button, EmptyState, ErrorState, Input, LoadingState } from '../ui';
-import { reportsClient, type InventoryValuationReport, type PaymentReconciliationReport, type ProfitLossReport, type ReportDateRange } from '../../lib/reportsClient';
+import { reportsClient, type ExportFormat, type ExportReport, type InventoryValuationReport, type PaymentReconciliationReport, type ProfitLossReport, type ReportDateRange } from '../../lib/reportsClient';
 import { salesClient, type CreditAgingRow, type CreditSummaryReport, type OutstandingCreditRow } from '../../lib/salesClient';
 import { isRunningInsideTauri, type ClientError } from '../../lib/tauriClient';
 
@@ -52,6 +52,9 @@ export function ReportingWorkspace() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [validation, setValidation] = useState<string | null>(null);
+  const [exportReport, setExportReport] = useState<ExportReport>('profit_loss');
+  const [exportBusy, setExportBusy] = useState<ExportFormat | null>(null);
+  const [exportMessage, setExportMessage] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -87,6 +90,25 @@ export function ReportingWorkspace() {
     setRange(draftRange);
   };
 
+  const runExport = async (format: ExportFormat) => {
+    if (!desktopEnabled || exportBusy) return;
+    setExportBusy(format);
+    setExportMessage(null);
+    try {
+      const result = await reportsClient.exportReport({
+        report: exportReport,
+        format,
+        range: exportReport === 'profit_loss' || exportReport === 'payment_reconciliation' ? range : undefined,
+      });
+      if (result.status === 'saved') setExportMessage(`Exported ${result.fileName ?? 'report file'}.`);
+    } catch (reason) {
+      const clientError = reason as ClientError;
+      setExportMessage(clientError.message || 'The report could not be exported.');
+    } finally {
+      setExportBusy(null);
+    }
+  };
+
   if (loading && !data) return <LoadingState label="Loading authoritative reports" />;
   if (error && !data) return <ErrorState title="Reports unavailable" message={error} onRetry={() => void load()} />;
 
@@ -110,9 +132,27 @@ export function ReportingWorkspace() {
             <Input label="Start date" type="date" value={draftRange.startDate} onChange={(event) => setDraftRange((current) => ({ ...current, startDate: event.target.value }))} />
             <Input label="End date" type="date" value={draftRange.endDate} onChange={(event) => setDraftRange((current) => ({ ...current, endDate: event.target.value }))} />
             <Button variant="primary" onClick={applyRange} disabled={loading}>Apply range</Button>
-            <Button icon={<RefreshCw size={17} aria-hidden="true" />} onClick={() => void load()} disabled={loading}>Refresh</Button>
+              <Button icon={<RefreshCw size={17} aria-hidden="true" />} onClick={() => void load()} disabled={loading}>Refresh</Button>
+            </div>
           </div>
-        </div>
+          <div className="mt-4 flex flex-wrap items-end gap-2 border-t border-pos-border pt-4">
+            <label className="flex min-w-56 flex-col gap-2 text-sm text-pos-muted">
+              <span>Export report</span>
+              <select aria-label="Export report" value={exportReport} onChange={(event) => setExportReport(event.target.value as ExportReport)} disabled={!desktopEnabled || Boolean(exportBusy)} className="min-h-10 rounded-lg border border-pos-border bg-pos-ink px-3 text-pos-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pos-focus disabled:opacity-55">
+                <option value="profit_loss">Profit and loss</option>
+                <option value="payment_reconciliation">Payment reconciliation</option>
+                <option value="inventory_valuation">Inventory valuation</option>
+                <option value="customer_credit_summary">Customer-credit summary</option>
+                <option value="customer_credit_outstanding">Customer-credit outstanding</option>
+                <option value="customer_credit_aging">Customer-credit aging</option>
+              </select>
+            </label>
+            <Button aria-label="Export selected report as CSV" onClick={() => void runExport('csv')} disabled={!desktopEnabled || Boolean(exportBusy)}>CSV</Button>
+            <Button aria-label="Export selected report as PDF" onClick={() => void runExport('pdf')} disabled={!desktopEnabled || Boolean(exportBusy)}>PDF</Button>
+            {!desktopEnabled && <span className="pb-2 text-xs text-pos-muted">Exports are available in the desktop app.</span>}
+            {exportBusy && <span role="status" className="pb-2 text-xs text-pos-muted">Preparing {exportBusy.toUpperCase()} export…</span>}
+            {exportMessage && <span role="status" className="basis-full text-sm text-pos-success">{exportMessage}</span>}
+          </div>
         {validation && <p role="alert" className="mt-3 text-sm text-pos-danger">{validation}</p>}
         {error && <p role="alert" className="mt-3 rounded-lg border border-pos-danger/35 bg-pos-danger/5 p-3 text-sm text-pos-danger">{error}</p>}
         {loading && <p role="status" className="mt-3 text-sm text-pos-muted">Refreshing report data…</p>}
