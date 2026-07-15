@@ -2,6 +2,7 @@ import type { ComponentType, LazyExoticComponent } from 'react';
 import { lazy } from 'react';
 import {
   CreditCard,
+  HandCoins,
   FileText,
   LayoutDashboard,
   Package,
@@ -21,6 +22,7 @@ const Repairs = lazy(() => import('../pages/Repairs').then((module) => ({ defaul
 const Udhaar = lazy(() => import('../pages/Udhaar').then((module) => ({ default: module.Udhaar })));
 const Reports = lazy(() => import('../pages/Reports').then((module) => ({ default: module.Reports })));
 const SettingsPage = lazy(() => import('../pages/Settings').then((module) => ({ default: module.Settings })));
+const Expenses = lazy(() => import('../pages/Expenses').then((module) => ({ default: module.Expenses })));
 
 const icons: Record<string, LucideIcon> = {
   dashboard: LayoutDashboard,
@@ -31,6 +33,7 @@ const icons: Record<string, LucideIcon> = {
   udhaar: CreditCard,
   reports: FileText,
   settings: Settings,
+  expenses: HandCoins,
 };
 
 const elements: Record<string, LazyExoticComponent<ComponentType>> = {
@@ -42,6 +45,7 @@ const elements: Record<string, LazyExoticComponent<ComponentType>> = {
   udhaar: Udhaar,
   reports: Reports,
   settings: SettingsPage,
+  expenses: Expenses,
 };
 
 export interface AppRoute {

@@ -44,3 +44,24 @@ pub async fn get_customer_credit_payment_receipt(
 ) -> AppResult<CustomerCreditPaymentReceiptSnapshotV1> {
     db.get_customer_credit_payment_receipt(payment_id).await
 }
+
+#[tauri::command]
+pub async fn get_outstanding_credit_report(
+    db: State<'_, Database>,
+) -> AppResult<Vec<crate::db::customer_credit::OutstandingCreditRow>> {
+    db.get_outstanding_credit_report().await
+}
+
+#[tauri::command]
+pub async fn get_credit_aging_report(
+    db: State<'_, Database>,
+) -> AppResult<Vec<crate::db::customer_credit::CreditAgingRow>> {
+    db.get_credit_aging_report().await
+}
+
+#[tauri::command]
+pub async fn get_customer_credit_summary_report(
+    db: State<'_, Database>,
+) -> AppResult<crate::db::customer_credit::CreditSummaryReport> {
+    db.get_customer_credit_summary_report().await
+}

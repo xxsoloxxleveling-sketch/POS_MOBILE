@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-get-expense-categories"
+description = "Enables the get_expense_categories command without any pre-configured scope."
+commands.allow = ["get_expense_categories"]
+
+[[permission]]
+identifier = "deny-get-expense-categories"
+description = "Denies the get_expense_categories command without any pre-configured scope."
+commands.deny = ["get_expense_categories"]

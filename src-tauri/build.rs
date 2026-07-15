@@ -94,6 +94,16 @@ fn main() {
             "get_customer_credit_statement",
             "get_customer_credit_summary",
             "get_customer_credit_payment_receipt",
+            "get_outstanding_credit_report",
+            "get_credit_aging_report",
+            "get_customer_credit_summary_report",
+            "get_expense_categories",
+            "list_expenses",
+            "record_expense",
+            "list_recurring_rules",
+            "create_recurring_rule",
+            "update_recurring_rule",
+            "generate_due_recurring_expenses",
         ]),
     ))
     .expect("failed to build Tauri application manifest");

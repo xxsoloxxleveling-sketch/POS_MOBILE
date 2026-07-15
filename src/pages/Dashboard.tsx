@@ -4,22 +4,22 @@ import { Badge, Button, EmptyState } from '../components/ui';
 const summaryCards = [
   {
     title: 'Sales',
-    description: 'Waiting for the local SQLite command boundary.',
+    description: 'Use Point of Sale and Sales History for live transaction workflows.',
     icon: ReceiptText,
   },
   {
     title: 'Inventory',
-    description: 'Stock totals will appear after Phase 2 inventory work.',
+    description: 'Use Inventory and Purchasing for persisted stock operations.',
     icon: PackageSearch,
   },
   {
     title: 'Repairs',
-    description: 'Repair pipeline metrics will appear after persistence exists.',
+    description: 'Use Repairs for the persisted intake, estimate, parts, and settlement pipeline.',
     icon: Wrench,
   },
   {
     title: 'Reports',
-    description: 'Profit and loss needs authoritative transaction data.',
+    description: 'Sales history is live; consolidated analytics remain scheduled work.',
     icon: BarChart3,
   },
 ];
@@ -30,12 +30,12 @@ export function Dashboard() {
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
           <div className="mb-2 flex flex-wrap items-center gap-2">
-            <Badge tone="warning">Phase 0</Badge>
-            <Badge>Frontend shell</Badge>
+            <Badge tone="warning">Dashboard pending</Badge>
+            <Badge>Operational workflows live</Badge>
           </div>
           <h2 className="text-2xl font-semibold text-pos-text">Operational overview</h2>
           <p className="mt-1 max-w-2xl text-sm leading-6 text-pos-muted">
-            Dashboard analytics are intentionally empty until the local database and backend commands exist.
+            Consolidated metrics are intentionally withheld until their report queries reconcile across sales, stock, repairs, credit, and expenses.
           </p>
         </div>
         <Button disabled variant="primary">
@@ -60,8 +60,8 @@ export function Dashboard() {
       </div>
 
       <EmptyState
-        title="No live shop data connected yet"
-        description="Phase 0 only stabilizes routing, layout, accessibility, shared UI, and responsive behavior. Financial, stock, repair, and report totals will be implemented through backend commands in later phases."
+        title="Consolidated metrics are not implemented yet"
+        description="Core operational data is persisted in SQLite. Continue through the dedicated workspaces while dashboard totals, profit and loss, and alerts are built from authoritative report queries."
         action={
           <Button disabled variant="secondary">
             Open setup checklist

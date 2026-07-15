@@ -5,7 +5,7 @@ import { getRouteMetaByPath, routeManifest } from '../routes/routeManifest.js';
 test('route manifest exposes stable primary navigation routes', () => {
   assert.deepEqual(
     routeManifest.map((route) => route.path),
-    ['/', '/pos', '/inventory', '/purchasing', '/repairs', '/udhaar', '/reports', '/settings'],
+    ['/', '/pos', '/inventory', '/purchasing', '/repairs', '/udhaar', '/reports', '/settings', '/expenses'],
   );
 });
 

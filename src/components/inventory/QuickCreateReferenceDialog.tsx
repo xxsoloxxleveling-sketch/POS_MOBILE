@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2, Plus } from 'lucide-react';
-import { Button, Input, Select, type SelectOption } from '../ui';
-import { Field } from './Field';
+import { Button, Input, Select, type SelectOption, Field } from '../ui';
 import { inventoryClient } from '../../lib/inventoryClient';
 import type { ClientError } from '../../lib/tauriClient';
 import {

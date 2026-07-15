@@ -24,6 +24,102 @@ export interface SaleCustomer {
   creditBalanceMinor: number;
 }
 
+export interface OutstandingCreditRow {
+  customerId: number;
+  customerName: string;
+  phone: string | null;
+  outstandingBalanceMinor: number;
+  lastPaymentDate: string | null;
+  totalCreditIssuedMinor: number;
+}
+
+export interface CreditAgingRow {
+  customerId: number;
+  customerName: string;
+  phone: string | null;
+  totalOutstandingMinor: number;
+  days30Minor: number;
+  days60Minor: number;
+  days90Minor: number;
+  days90PlusMinor: number;
+}
+
+export interface CreditSummaryReport {
+  totalOutstandingMinor: number;
+  customersWithBalance: number;
+  averageOutstandingMinor: number;
+  largestOutstandingMinor: number;
+  lastPaymentActivityDate: string | null;
+}
+
+export interface CreditStatementResponse {
+  customerId: number;
+  customerName: string;
+  currentBalanceMinor: number;
+  pageNewestBalanceMinor: number;
+  pageOldestOpeningBalanceMinor: number;
+  totalCount: number;
+  limit: number;
+  offset: number;
+  rows: CreditStatementRow[];
+}
+
+export interface CreditStatementRow {
+  id: number;
+  sourceType: string;
+  sourceId: number;
+  direction: 'increase' | 'decrease';
+  amountMinor: number;
+  balanceAfterMinor: number;
+  note: string | null;
+  createdAt: string;
+  referenceCode: string | null;
+}
+
+export interface RecordCustomerCreditPaymentRequest {
+  customerId: number;
+  idempotencyKey: string;
+  cashReceivedMinor: number;
+  cardReceivedMinor: number;
+  cardReference: string | null;
+  cashierLabel: string;
+  note: string | null;
+}
+
+export interface CustomerCreditPaymentReceiptSnapshotV1 {
+  version: number;
+  paymentId: number;
+  paymentNumber: string;
+  storeName: string;
+  currencyCode: string;
+  receiptFooter: string | null;
+  customerId: number;
+  customerName: string;
+  customerPhone: string | null;
+  openingBalanceMinor: number;
+  cashReceivedMinor: number;
+  cardReceivedMinor: number;
+  cashAppliedMinor: number;
+  cardAppliedMinor: number;
+  amountAppliedMinor: number;
+  changeReturnedMinor: number;
+  closingBalanceMinor: number;
+  cardReference: string | null;
+  cashierLabel: string;
+  note: string | null;
+  createdAt: string;
+}
+
+export interface CustomerCreditSummary {
+  customerId: number;
+  customerName: string;
+  currentBalanceMinor: number;
+  lastActivityDate: string | null;
+  totalCreditMinor: number;
+  totalRepaymentsMinor: number;
+  entryCount: number;
+}
+
 export interface CreateCustomerRequest {
   name: string;
   phone?: string | null;
@@ -217,6 +313,13 @@ interface SalesClient {
   getSale: (id: number) => Promise<SaleDetail | null>;
   getReceipt: (id: number) => Promise<SaleReceipt | null>;
   recordReturn: (request: RecordReturnRequest) => Promise<{ sale: SaleDetail; returnId: number; refundTotalMinor: number }>;
+  recordCustomerCreditPayment: (request: RecordCustomerCreditPaymentRequest) => Promise<CustomerCreditPaymentReceiptSnapshotV1>;
+  getCustomerCreditStatement: (customerId: number, page: number, limit: number) => Promise<CreditStatementResponse>;
+  getCustomerCreditSummary: (customerId: number) => Promise<CustomerCreditSummary>;
+  getCustomerCreditPaymentReceipt: (paymentId: number) => Promise<CustomerCreditPaymentReceiptSnapshotV1>;
+  getOutstandingCreditReport: () => Promise<OutstandingCreditRow[]>;
+  getCreditAgingReport: () => Promise<CreditAgingRow[]>;
+  getCustomerCreditSummaryReport: () => Promise<CreditSummaryReport>;
 }
 
 export const salesClient: SalesClient = createSalesClient({

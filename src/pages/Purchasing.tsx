@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, FilePlus2, Info, PackageCheck, Plus, Trash2, XCircle } from 'lucide-react';
 import { useAppInit } from '../app/AppInitProvider';
-import { Badge, Button, ConfirmDialog, EmptyState, ErrorState, Input, Select, Toast } from '../components/ui';
-import { Field } from '../components/inventory/Field';
+import { Badge, Button, ConfirmDialog, Dialog, EmptyState, ErrorState, Input, Select, Toast, Field } from '../components/ui';
 import { QuickCreateReferenceDialog } from '../components/inventory/QuickCreateReferenceDialog';
 import { useReferenceOptions } from '../components/inventory/useReferenceOptions';
 import { inventoryClient, type ItemListRow } from '../lib/inventoryClient';

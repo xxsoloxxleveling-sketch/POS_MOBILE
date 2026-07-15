@@ -5,6 +5,7 @@
 //! mode. Migrations are forward-only and embedded at compile time.
 
 pub mod customer_credit;
+pub mod expenses;
 pub mod health;
 pub mod items;
 pub mod purchasing;

@@ -98,6 +98,16 @@
     "allow-record-customer-credit-payment",
     "allow-get-customer-credit-statement",
     "allow-get-customer-credit-summary",
-    "allow-get-customer-credit-payment-receipt"
+    "allow-get-customer-credit-payment-receipt",
+    "allow-get-outstanding-credit-report",
+    "allow-get-credit-aging-report",
+    "allow-get-customer-credit-summary-report",
+    "allow-get-expense-categories",
+    "allow-list-expenses",
+    "allow-record-expense",
+    "allow-list-recurring-rules",
+    "allow-create-recurring-rule",
+    "allow-update-recurring-rule",
+    "allow-generate-due-recurring-expenses"
   ]
 }

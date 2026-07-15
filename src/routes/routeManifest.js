@@ -55,6 +55,13 @@ export const routeManifest = [
     title: 'Settings',
     breadcrumb: ['POS', 'Settings'],
   },
+  {
+    id: 'expenses',
+    path: '/expenses',
+    label: 'Expenses',
+    title: 'Expenses',
+    breadcrumb: ['POS', 'Expenses'],
+  },
 ];
 
 export const getRouteMetaByPath = (pathname) => {

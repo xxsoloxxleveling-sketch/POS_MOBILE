@@ -13,6 +13,13 @@ export const SALES_COMMANDS = Object.freeze({
   getSale: 'get_sale',
   getSaleReceipt: 'get_sale_receipt',
   recordSaleReturn: 'record_sale_return',
+  recordCustomerCreditPayment: 'record_customer_credit_payment',
+  getCustomerCreditStatement: 'get_customer_credit_statement',
+  getCustomerCreditSummary: 'get_customer_credit_summary',
+  getCustomerCreditPaymentReceipt: 'get_customer_credit_payment_receipt',
+  getOutstandingCreditReport: 'get_outstanding_credit_report',
+  getCreditAgingReport: 'get_credit_aging_report',
+  getCustomerCreditSummaryReport: 'get_customer_credit_summary_report',
 });
 
 const emptyPage = (limit = 50, offset = 0) => ({ items: [], total: 0, limit, offset });
@@ -95,4 +102,18 @@ export const createSalesClient = (deps) => ({
   getReceipt: (id) => invokeOrPreview(deps, SALES_COMMANDS.getSaleReceipt, { id }, null),
   recordReturn: (request) =>
     invokeOrPreview(deps, SALES_COMMANDS.recordSaleReturn, { request }, null, true),
+  recordCustomerCreditPayment: (request) =>
+    invokeOrPreview(deps, SALES_COMMANDS.recordCustomerCreditPayment, { request }, null, true),
+  getCustomerCreditStatement: (customerId, page, limit) =>
+    invokeOrPreview(deps, SALES_COMMANDS.getCustomerCreditStatement, { customerId, page, limit }, null),
+  getCustomerCreditSummary: (customerId) =>
+    invokeOrPreview(deps, SALES_COMMANDS.getCustomerCreditSummary, { customerId }, null),
+  getCustomerCreditPaymentReceipt: (paymentId) =>
+    invokeOrPreview(deps, SALES_COMMANDS.getCustomerCreditPaymentReceipt, { paymentId }, null),
+  getOutstandingCreditReport: () =>
+    invokeOrPreview(deps, SALES_COMMANDS.getOutstandingCreditReport, undefined, []),
+  getCreditAgingReport: () =>
+    invokeOrPreview(deps, SALES_COMMANDS.getCreditAgingReport, undefined, []),
+  getCustomerCreditSummaryReport: () =>
+    invokeOrPreview(deps, SALES_COMMANDS.getCustomerCreditSummaryReport, undefined, null),
 });

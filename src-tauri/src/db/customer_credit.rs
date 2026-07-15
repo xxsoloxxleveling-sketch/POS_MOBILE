@@ -90,6 +90,40 @@ pub struct CustomerCreditSummary {
     pub entry_count: i64,
 }
 
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct OutstandingCreditRow {
+    pub customer_id: i64,
+    pub customer_name: String,
+    pub phone: Option<String>,
+    pub outstanding_balance_minor: i64,
+    pub last_payment_date: Option<String>,
+    pub total_credit_issued_minor: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreditAgingRow {
+    pub customer_id: i64,
+    pub customer_name: String,
+    pub phone: Option<String>,
+    pub total_outstanding_minor: i64,
+    pub days_30_minor: i64,
+    pub days_60_minor: i64,
+    pub days_90_minor: i64,
+    pub days_90_plus_minor: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreditSummaryReport {
+    pub total_outstanding_minor: i64,
+    pub customers_with_balance: i64,
+    pub average_outstanding_minor: i64,
+    pub largest_outstanding_minor: i64,
+    pub last_payment_activity_date: Option<String>,
+}
+
 pub async fn verify_and_calculate_credit_balance<'e, E>(
     executor: E,
     customer_id: i64,
@@ -259,7 +293,11 @@ impl Database {
         if opening_balance <= 0 {
             return Err(AppError::validation());
         }
-        if request.card_received_minor > opening_balance {
+
+        let total_received = request
+            .cash_received_minor
+            .saturating_add(request.card_received_minor);
+        if total_received > opening_balance {
             return Err(AppError::validation());
         }
 
@@ -644,6 +682,177 @@ impl Database {
             offset,
             rows,
         })
+    }
+
+    pub async fn get_outstanding_credit_report(&self) -> AppResult<Vec<OutstandingCreditRow>> {
+        let rows = sqlx::query_as(
+            "SELECT
+                c.id as customer_id,
+                c.name as customer_name,
+                c.phone,
+                SUM(CASE WHEN l.direction = 'increase' THEN l.amount_minor ELSE -l.amount_minor END) as outstanding_balance_minor,
+                MAX(CASE WHEN l.source_type = 'credit_payment' THEN l.created_at ELSE NULL END) as last_payment_date,
+                SUM(CASE WHEN l.direction = 'increase' THEN l.amount_minor ELSE 0 END) as total_credit_issued_minor
+             FROM customers c
+             JOIN customer_credit_ledger l ON l.customer_id = c.id
+             GROUP BY c.id
+             HAVING outstanding_balance_minor > 0
+             ORDER BY outstanding_balance_minor DESC"
+        )
+        .fetch_all(self.pool())
+        .await
+        .map_err(|e| map_read_error("customer_credit_ledger", e))?;
+
+        Ok(rows)
+    }
+
+    pub async fn get_customer_credit_summary_report(&self) -> AppResult<CreditSummaryReport> {
+        #[derive(FromRow)]
+        struct SummaryRow {
+            outstanding_balance_minor: i64,
+            last_payment_date: Option<String>,
+        }
+        let rows: Vec<SummaryRow> = sqlx::query_as(
+            "SELECT
+                SUM(CASE WHEN l.direction = 'increase' THEN l.amount_minor ELSE -l.amount_minor END) as outstanding_balance_minor,
+                MAX(CASE WHEN l.source_type = 'credit_payment' THEN l.created_at ELSE NULL END) as last_payment_date
+             FROM customers c
+             JOIN customer_credit_ledger l ON l.customer_id = c.id
+             GROUP BY c.id
+             HAVING outstanding_balance_minor > 0"
+        )
+        .fetch_all(self.pool())
+        .await
+        .map_err(|e| map_read_error("customer_credit_ledger", e))?;
+
+        let customers_with_balance = rows.len() as i64;
+        let mut total_outstanding_minor = 0;
+        let mut largest_outstanding_minor = 0;
+        let mut last_payment_activity_date: Option<String> = None;
+
+        for r in &rows {
+            total_outstanding_minor += r.outstanding_balance_minor;
+            if r.outstanding_balance_minor > largest_outstanding_minor {
+                largest_outstanding_minor = r.outstanding_balance_minor;
+            }
+            if let Some(date) = &r.last_payment_date {
+                if let Some(existing) = &last_payment_activity_date {
+                    if date > existing {
+                        last_payment_activity_date = Some(date.clone());
+                    }
+                } else {
+                    last_payment_activity_date = Some(date.clone());
+                }
+            }
+        }
+
+        let average_outstanding_minor = if customers_with_balance > 0 {
+            total_outstanding_minor / customers_with_balance
+        } else {
+            0
+        };
+
+        Ok(CreditSummaryReport {
+            total_outstanding_minor,
+            customers_with_balance,
+            average_outstanding_minor,
+            largest_outstanding_minor,
+            last_payment_activity_date,
+        })
+    }
+
+    pub async fn get_credit_aging_report(&self) -> AppResult<Vec<CreditAgingRow>> {
+        #[derive(FromRow)]
+        struct LedgerEntry {
+            customer_id: i64,
+            customer_name: String,
+            phone: Option<String>,
+            direction: String,
+            amount_minor: i64,
+            days_old: i64,
+        }
+
+        let entries: Vec<LedgerEntry> = sqlx::query_as(
+            "SELECT
+                c.id as customer_id,
+                c.name as customer_name,
+                c.phone,
+                l.direction,
+                l.amount_minor,
+                CAST((julianday('now') - julianday(l.created_at)) AS INTEGER) as days_old
+             FROM customers c
+             JOIN customer_credit_ledger l ON l.customer_id = c.id
+             ORDER BY c.id ASC, l.id ASC",
+        )
+        .fetch_all(self.pool())
+        .await
+        .map_err(|e| map_read_error("customer_credit_ledger", e))?;
+
+        type AgingAccumulator = (String, Option<String>, Vec<(i64, i64)>, i64);
+        let mut map: std::collections::HashMap<i64, AgingAccumulator> =
+            std::collections::HashMap::new();
+
+        for e in entries {
+            let entry =
+                map.entry(e.customer_id)
+                    .or_insert((e.customer_name, e.phone, Vec::new(), 0));
+            if e.direction == "increase" {
+                entry.2.push((e.amount_minor, e.days_old));
+            } else if e.direction == "decrease" {
+                entry.3 += e.amount_minor;
+            }
+        }
+
+        let mut reports = Vec::new();
+
+        for (id, (name, phone, mut increases, mut total_payments)) in map {
+            for (amount, _) in &mut increases {
+                if total_payments <= 0 {
+                    break;
+                }
+                if total_payments >= *amount {
+                    total_payments -= *amount;
+                    *amount = 0;
+                } else {
+                    *amount -= total_payments;
+                    total_payments = 0;
+                }
+            }
+
+            let mut r = CreditAgingRow {
+                customer_id: id,
+                customer_name: name,
+                phone,
+                total_outstanding_minor: 0,
+                days_30_minor: 0,
+                days_60_minor: 0,
+                days_90_minor: 0,
+                days_90_plus_minor: 0,
+            };
+
+            for (amount, days_old) in increases {
+                if amount > 0 {
+                    r.total_outstanding_minor += amount;
+                    if days_old <= 30 {
+                        r.days_30_minor += amount;
+                    } else if days_old <= 60 {
+                        r.days_60_minor += amount;
+                    } else if days_old <= 90 {
+                        r.days_90_minor += amount;
+                    } else {
+                        r.days_90_plus_minor += amount;
+                    }
+                }
+            }
+
+            if r.total_outstanding_minor > 0 {
+                reports.push(r);
+            }
+        }
+
+        reports.sort_by_key(|row| std::cmp::Reverse(row.total_outstanding_minor));
+
+        Ok(reports)
     }
 }
 

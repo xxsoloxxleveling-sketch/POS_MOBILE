@@ -18,6 +18,13 @@ test('sales command names stay aligned with the backend', () => {
     getSale: 'get_sale',
     getSaleReceipt: 'get_sale_receipt',
     recordSaleReturn: 'record_sale_return',
+    recordCustomerCreditPayment: 'record_customer_credit_payment',
+    getCustomerCreditStatement: 'get_customer_credit_statement',
+    getCustomerCreditSummary: 'get_customer_credit_summary',
+    getCustomerCreditPaymentReceipt: 'get_customer_credit_payment_receipt',
+    getOutstandingCreditReport: 'get_outstanding_credit_report',
+    getCreditAgingReport: 'get_credit_aging_report',
+    getCustomerCreditSummaryReport: 'get_customer_credit_summary_report',
   });
 });
 

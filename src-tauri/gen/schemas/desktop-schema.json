@@ -279,6 +279,12 @@
           "markdownDescription": "Enables the create_purchase command without any pre-configured scope."
         },
         {
+          "description": "Enables the create_recurring_rule command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-create-recurring-rule",
+          "markdownDescription": "Enables the create_recurring_rule command without any pre-configured scope."
+        },
+        {
           "description": "Enables the create_repair command without any pre-configured scope.",
           "type": "string",
           "const": "allow-create-repair",
@@ -327,6 +333,12 @@
           "markdownDescription": "Enables the deliver_repair command without any pre-configured scope."
         },
         {
+          "description": "Enables the generate_due_recurring_expenses command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-generate-due-recurring-expenses",
+          "markdownDescription": "Enables the generate_due_recurring_expenses command without any pre-configured scope."
+        },
+        {
           "description": "Enables the get_application_info command without any pre-configured scope.",
           "type": "string",
           "const": "allow-get-application-info",
@@ -343,6 +355,12 @@
           "type": "string",
           "const": "allow-get-category",
           "markdownDescription": "Enables the get_category command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_credit_aging_report command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-credit-aging-report",
+          "markdownDescription": "Enables the get_credit_aging_report command without any pre-configured scope."
         },
         {
           "description": "Enables the get_customer_credit_payment_receipt command without any pre-configured scope.",
@@ -363,6 +381,12 @@
           "markdownDescription": "Enables the get_customer_credit_summary command without any pre-configured scope."
         },
         {
+          "description": "Enables the get_customer_credit_summary_report command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-customer-credit-summary-report",
+          "markdownDescription": "Enables the get_customer_credit_summary_report command without any pre-configured scope."
+        },
+        {
           "description": "Enables the get_database_health command without any pre-configured scope.",
           "type": "string",
           "const": "allow-get-database-health",
@@ -375,6 +399,12 @@
           "markdownDescription": "Enables the get_device_model command without any pre-configured scope."
         },
         {
+          "description": "Enables the get_expense_categories command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-expense-categories",
+          "markdownDescription": "Enables the get_expense_categories command without any pre-configured scope."
+        },
+        {
           "description": "Enables the get_inventory_summary command without any pre-configured scope.",
           "type": "string",
           "const": "allow-get-inventory-summary",
@@ -385,6 +415,12 @@
           "type": "string",
           "const": "allow-get-item",
           "markdownDescription": "Enables the get_item command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_outstanding_credit_report command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-outstanding-credit-report",
+          "markdownDescription": "Enables the get_outstanding_credit_report command without any pre-configured scope."
         },
         {
           "description": "Enables the get_part_type command without any pre-configured scope.",
@@ -477,6 +513,12 @@
           "markdownDescription": "Enables the list_device_models command without any pre-configured scope."
         },
         {
+          "description": "Enables the list_expenses command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-list-expenses",
+          "markdownDescription": "Enables the list_expenses command without any pre-configured scope."
+        },
+        {
           "description": "Enables the list_held_sales command without any pre-configured scope.",
           "type": "string",
           "const": "allow-list-held-sales",
@@ -505,6 +547,12 @@
           "type": "string",
           "const": "allow-list-purchases",
           "markdownDescription": "Enables the list_purchases command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the list_recurring_rules command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-list-recurring-rules",
+          "markdownDescription": "Enables the list_recurring_rules command without any pre-configured scope."
         },
         {
           "description": "Enables the list_repairs command without any pre-configured scope.",
@@ -603,6 +651,12 @@
           "markdownDescription": "Enables the record_customer_credit_payment command without any pre-configured scope."
         },
         {
+          "description": "Enables the record_expense command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-record-expense",
+          "markdownDescription": "Enables the record_expense command without any pre-configured scope."
+        },
+        {
           "description": "Enables the record_repair_advance_payment command without any pre-configured scope.",
           "type": "string",
           "const": "allow-record-repair-advance-payment",
@@ -697,6 +751,12 @@
           "type": "string",
           "const": "allow-update-purchase",
           "markdownDescription": "Enables the update_purchase command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the update_recurring_rule command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-update-recurring-rule",
+          "markdownDescription": "Enables the update_recurring_rule command without any pre-configured scope."
         },
         {
           "description": "Enables the update_repair_diagnosis command without any pre-configured scope.",
@@ -837,6 +897,12 @@
           "markdownDescription": "Denies the create_purchase command without any pre-configured scope."
         },
         {
+          "description": "Denies the create_recurring_rule command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-create-recurring-rule",
+          "markdownDescription": "Denies the create_recurring_rule command without any pre-configured scope."
+        },
+        {
           "description": "Denies the create_repair command without any pre-configured scope.",
           "type": "string",
           "const": "deny-create-repair",
@@ -885,6 +951,12 @@
           "markdownDescription": "Denies the deliver_repair command without any pre-configured scope."
         },
         {
+          "description": "Denies the generate_due_recurring_expenses command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-generate-due-recurring-expenses",
+          "markdownDescription": "Denies the generate_due_recurring_expenses command without any pre-configured scope."
+        },
+        {
           "description": "Denies the get_application_info command without any pre-configured scope.",
           "type": "string",
           "const": "deny-get-application-info",
@@ -901,6 +973,12 @@
           "type": "string",
           "const": "deny-get-category",
           "markdownDescription": "Denies the get_category command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_credit_aging_report command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-credit-aging-report",
+          "markdownDescription": "Denies the get_credit_aging_report command without any pre-configured scope."
         },
         {
           "description": "Denies the get_customer_credit_payment_receipt command without any pre-configured scope.",
@@ -921,6 +999,12 @@
           "markdownDescription": "Denies the get_customer_credit_summary command without any pre-configured scope."
         },
         {
+          "description": "Denies the get_customer_credit_summary_report command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-customer-credit-summary-report",
+          "markdownDescription": "Denies the get_customer_credit_summary_report command without any pre-configured scope."
+        },
+        {
           "description": "Denies the get_database_health command without any pre-configured scope.",
           "type": "string",
           "const": "deny-get-database-health",
@@ -933,6 +1017,12 @@
           "markdownDescription": "Denies the get_device_model command without any pre-configured scope."
         },
         {
+          "description": "Denies the get_expense_categories command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-expense-categories",
+          "markdownDescription": "Denies the get_expense_categories command without any pre-configured scope."
+        },
+        {
           "description": "Denies the get_inventory_summary command without any pre-configured scope.",
           "type": "string",
           "const": "deny-get-inventory-summary",
@@ -943,6 +1033,12 @@
           "type": "string",
           "const": "deny-get-item",
           "markdownDescription": "Denies the get_item command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_outstanding_credit_report command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-outstanding-credit-report",
+          "markdownDescription": "Denies the get_outstanding_credit_report command without any pre-configured scope."
         },
         {
           "description": "Denies the get_part_type command without any pre-configured scope.",
@@ -1035,6 +1131,12 @@
           "markdownDescription": "Denies the list_device_models command without any pre-configured scope."
         },
         {
+          "description": "Denies the list_expenses command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-list-expenses",
+          "markdownDescription": "Denies the list_expenses command without any pre-configured scope."
+        },
+        {
           "description": "Denies the list_held_sales command without any pre-configured scope.",
           "type": "string",
           "const": "deny-list-held-sales",
@@ -1063,6 +1165,12 @@
           "type": "string",
           "const": "deny-list-purchases",
           "markdownDescription": "Denies the list_purchases command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the list_recurring_rules command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-list-recurring-rules",
+          "markdownDescription": "Denies the list_recurring_rules command without any pre-configured scope."
         },
         {
           "description": "Denies the list_repairs command without any pre-configured scope.",
@@ -1161,6 +1269,12 @@
           "markdownDescription": "Denies the record_customer_credit_payment command without any pre-configured scope."
         },
         {
+          "description": "Denies the record_expense command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-record-expense",
+          "markdownDescription": "Denies the record_expense command without any pre-configured scope."
+        },
+        {
           "description": "Denies the record_repair_advance_payment command without any pre-configured scope.",
           "type": "string",
           "const": "deny-record-repair-advance-payment",
@@ -1255,6 +1369,12 @@
           "type": "string",
           "const": "deny-update-purchase",
           "markdownDescription": "Denies the update_purchase command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the update_recurring_rule command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-update-recurring-rule",
+          "markdownDescription": "Denies the update_recurring_rule command without any pre-configured scope."
         },
         {
           "description": "Denies the update_repair_diagnosis command without any pre-configured scope.",

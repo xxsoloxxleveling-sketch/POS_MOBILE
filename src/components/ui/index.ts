@@ -5,6 +5,7 @@ export { Dialog } from './Dialog';
 export { Drawer } from './Drawer';
 export { EmptyState } from './EmptyState';
 export { ErrorState } from './ErrorState';
+export { Field } from './Field';
 export { IconButton } from './IconButton';
 export { Input } from './Input';
 export { LoadingState } from './LoadingState';

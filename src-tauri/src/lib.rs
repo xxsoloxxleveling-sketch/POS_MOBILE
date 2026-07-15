@@ -19,6 +19,7 @@ pub fn run() {
             let database = tauri::async_runtime::block_on(async {
                 let database = Database::connect(&handle).await?;
                 database.migrate().await?;
+                database.generate_due_recurring_expenses().await?;
                 Ok::<Database, crate::error::AppError>(database)
             })?;
             app.manage(database);
@@ -118,7 +119,17 @@ pub fn run() {
             commands::customer_credit::record_customer_credit_payment,
             commands::customer_credit::get_customer_credit_statement,
             commands::customer_credit::get_customer_credit_summary,
-            commands::customer_credit::get_customer_credit_payment_receipt
+            commands::customer_credit::get_customer_credit_payment_receipt,
+            commands::customer_credit::get_outstanding_credit_report,
+            commands::customer_credit::get_credit_aging_report,
+            commands::customer_credit::get_customer_credit_summary_report,
+            commands::expenses::get_expense_categories,
+            commands::expenses::list_expenses,
+            commands::expenses::record_expense,
+            commands::expenses::list_recurring_rules,
+            commands::expenses::create_recurring_rule,
+            commands::expenses::update_recurring_rule,
+            commands::expenses::generate_due_recurring_expenses
         ])
         .run(tauri::generate_context!())
         .expect("error while running Mobile Spare Parts POS");

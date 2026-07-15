@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Button, Dialog, Input, Select } from '../ui';
-import { Field } from './Field';
+import { Button, Dialog, Input, Select, Field } from '../ui';
 import {
   inventoryClient,
   type AdjustmentReasonValue,

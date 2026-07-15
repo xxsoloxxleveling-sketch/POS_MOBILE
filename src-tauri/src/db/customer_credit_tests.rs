@@ -23,12 +23,18 @@ async fn seed_customer(db: &Database, name: &str, phone: &str, limit: Option<i64
 }
 
 async fn seed_credit(db: &Database, customer_id: i64, amount: i64, source: &str, direction: &str) {
+    let source_id: i64 =
+        sqlx::query_scalar("SELECT COALESCE(MAX(source_id), 0) + 1 FROM customer_credit_ledger")
+            .fetch_one(db.pool())
+            .await
+            .unwrap();
     sqlx::query(
         "INSERT INTO customer_credit_ledger (customer_id, source_type, source_id, direction, amount_minor, balance_after_minor, created_at) \
-         VALUES (?, ?, 1, ?, ?, (SELECT COALESCE(SUM(CASE WHEN direction = 'increase' THEN amount_minor ELSE -amount_minor END), 0) FROM customer_credit_ledger WHERE customer_id = ?) + CASE WHEN ? = 'increase' THEN ? ELSE -? END, '2026-01-01T00:00:00Z')"
+         VALUES (?, ?, ?, ?, ?, (SELECT COALESCE(SUM(CASE WHEN direction = 'increase' THEN amount_minor ELSE -amount_minor END), 0) FROM customer_credit_ledger WHERE customer_id = ?) + CASE WHEN ? = 'increase' THEN ? ELSE -? END, '2026-01-01T00:00:00Z')"
     )
     .bind(customer_id)
     .bind(source)
+    .bind(source_id)
     .bind(direction)
     .bind(amount)
     .bind(customer_id)
@@ -84,7 +90,7 @@ async fn test_repayment_success_mixed_tender() {
     let req = RecordCustomerCreditPaymentRequest {
         customer_id,
         idempotency_key: idempotency_key.clone(),
-        cash_received_minor: 6000,
+        cash_received_minor: 5000,
         card_received_minor: 5000,
         card_reference: Some("AUTH123".to_string()),
         cashier_label: "Admin".to_string(),
@@ -93,12 +99,12 @@ async fn test_repayment_success_mixed_tender() {
 
     let receipt = db.record_customer_credit_payment(req).await.unwrap();
     assert_eq!(receipt.opening_balance_minor, 10000);
-    assert_eq!(receipt.cash_received_minor, 6000);
+    assert_eq!(receipt.cash_received_minor, 5000);
     assert_eq!(receipt.card_received_minor, 5000);
     assert_eq!(receipt.card_applied_minor, 5000); // Cards applied first
-    assert_eq!(receipt.cash_applied_minor, 5000);
+    assert_eq!(receipt.cash_applied_minor, 5000); // Remaining to cash
     assert_eq!(receipt.amount_applied_minor, 10000);
-    assert_eq!(receipt.change_returned_minor, 1000); // 11000 - 10000
+    assert_eq!(receipt.change_returned_minor, 0);
     assert_eq!(receipt.closing_balance_minor, 0);
     assert!(receipt.payment_number.starts_with("CP"));
 
@@ -238,4 +244,221 @@ async fn test_customer_credit_summary() {
 
     let summary = db.get_customer_credit_summary(customer_id).await.unwrap();
     assert_eq!(summary.current_balance_minor, 25000);
+}
+
+#[tokio::test]
+async fn test_sequential_ledger_integrity() {
+    let (_dir, db) = fresh_db().await;
+    let customer_id = seed_customer(&db, "Test Customer", "555-0010", None).await;
+
+    // A: Credit Sale = 1000
+    seed_credit(&db, customer_id, 1000, "sale", "increase").await;
+
+    // B: Payment = 400
+    seed_credit(&db, customer_id, 400, "credit_payment", "decrease").await;
+
+    // C: Credit Sale = 300
+    seed_credit(&db, customer_id, 300, "sale", "increase").await;
+
+    // D: Refund = 200
+    seed_credit(&db, customer_id, 200, "sale_return", "decrease").await;
+
+    // Balance should be 700 (1000 - 400 + 300 - 200)
+    let mut tx = db.pool().begin().await.unwrap();
+    let balance = verify_and_calculate_credit_balance(&mut *tx, customer_id)
+        .await
+        .unwrap();
+    assert_eq!(balance, 700);
+
+    // E: Attempt Payment = 800 (overpayment)
+    let req = RecordCustomerCreditPaymentRequest {
+        customer_id,
+        idempotency_key: "fail_overpayment".to_string(),
+        cash_received_minor: 800,
+        card_received_minor: 0,
+        card_reference: None,
+        cashier_label: "Admin".to_string(),
+        note: None,
+    };
+    let err = db.record_customer_credit_payment(req).await.unwrap_err();
+    assert_eq!(err.code, "validation_error");
+
+    let mut tx2 = db.pool().begin().await.unwrap();
+    let balance_after_fail = verify_and_calculate_credit_balance(&mut *tx2, customer_id)
+        .await
+        .unwrap();
+    assert_eq!(balance_after_fail, 700);
+}
+
+#[tokio::test]
+async fn test_payment_rollback() {
+    let (_dir, db) = fresh_db().await;
+    let customer_id = seed_customer(&db, "Test Customer", "555-0011", None).await;
+    seed_credit(&db, customer_id, 1000, "sale", "increase").await;
+
+    let mut tx = db.pool().begin().await.unwrap();
+    // Simulate payment creation succeeds
+    sqlx::query("INSERT INTO customer_credit_payments (payment_number, customer_id, idempotency_key, cash_received_minor, card_received_minor, cash_applied_minor, card_applied_minor, amount_applied_minor, change_returned_minor, opening_balance_minor, closing_balance_minor, cashier_label_snapshot, receipt_snapshot_version, receipt_snapshot_json, created_at) VALUES ('CP_FAIL', ?, 'key', 400, 0, 400, 0, 400, 0, 1000, 600, 'Admin', 1, '{}', '2026-01-01T00:00:00Z')")
+        .bind(customer_id)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+
+    // Simulate ledger update fails (invalid source_type)
+    let res = sqlx::query("INSERT INTO customer_credit_ledger (customer_id, source_type, source_id, direction, amount_minor, balance_after_minor, created_at) VALUES (?, 'invalid_type', 1, 'decrease', 400, 600, '2026-01-01T00:00:00Z')")
+        .bind(customer_id)
+        .execute(&mut *tx)
+        .await;
+
+    assert!(res.is_err());
+
+    // Full transaction rollback
+    tx.rollback().await.unwrap();
+
+    // Verify
+    let count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM customer_credit_payments WHERE payment_number = 'CP_FAIL'",
+    )
+    .fetch_one(db.pool())
+    .await
+    .unwrap();
+    assert_eq!(count, 0);
+
+    let mut tx2 = db.pool().begin().await.unwrap();
+    let balance = verify_and_calculate_credit_balance(&mut *tx2, customer_id)
+        .await
+        .unwrap();
+    assert_eq!(balance, 1000); // Unchanged
+}
+
+#[tokio::test]
+async fn test_refund_rollback() {
+    let (_dir, db) = fresh_db().await;
+    let customer_id = seed_customer(&db, "Test Customer", "555-0012", None).await;
+    seed_credit(&db, customer_id, 1000, "sale", "increase").await;
+
+    let mut tx = db.pool().begin().await.unwrap();
+
+    // Seed a dummy sale to satisfy FK
+    sqlx::query("INSERT INTO sales (id, status, receipt_number, completed_at, store_name_snapshot, currency_code_snapshot, cashier_label_snapshot, created_at, updated_at) VALUES (1, 'completed', 'REC123', '2026-01-01T00:00:00Z', 'S', 'PKR', 'A', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+
+    // Simulate return creation succeeds
+    sqlx::query("INSERT INTO sale_returns (sale_id, return_number, refund_total_minor, refund_paid_minor, credit_adjusted_minor, created_at) VALUES (1, 'R_FAIL', 200, 0, 200, '2026-01-01T00:00:00Z')")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+
+    // Simulate ledger update fails (invalid direction)
+    let res = sqlx::query("INSERT INTO customer_credit_ledger (customer_id, source_type, source_id, direction, amount_minor, balance_after_minor, created_at) VALUES (?, 'sale_return', 1, 'invalid', 200, 800, '2026-01-01T00:00:00Z')")
+        .bind(customer_id)
+        .execute(&mut *tx)
+        .await;
+
+    assert!(res.is_err());
+
+    tx.rollback().await.unwrap();
+
+    // Verify
+    let count: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM sale_returns WHERE return_number = 'R_FAIL'")
+            .fetch_one(db.pool())
+            .await
+            .unwrap();
+    assert_eq!(count, 0);
+
+    let mut tx2 = db.pool().begin().await.unwrap();
+    let balance = verify_and_calculate_credit_balance(&mut *tx2, customer_id)
+        .await
+        .unwrap();
+    assert_eq!(balance, 1000); // Unchanged
+}
+
+#[tokio::test]
+async fn test_credit_summary_consistency() {
+    let (_dir, db) = fresh_db().await;
+    let customer_id = seed_customer(&db, "Test Customer", "555-0013", None).await;
+
+    seed_credit(&db, customer_id, 1000, "sale", "increase").await;
+    seed_credit(&db, customer_id, 400, "credit_payment", "decrease").await;
+    seed_credit(&db, customer_id, 300, "sale", "increase").await;
+    seed_credit(&db, customer_id, 200, "sale_return", "decrease").await;
+
+    let summary = db.get_customer_credit_summary_report().await.unwrap();
+    assert_eq!(summary.total_outstanding_minor, 700);
+    assert_eq!(summary.customers_with_balance, 1);
+    assert_eq!(summary.largest_outstanding_minor, 700);
+    assert_eq!(summary.average_outstanding_minor, 700);
+}
+
+#[tokio::test]
+async fn test_repayment_validations_mixed_tender_overpayment() {
+    let (_dir, db) = fresh_db().await;
+    let customer_id = seed_customer(&db, "Test Customer", "555-0014", None).await;
+    seed_credit(&db, customer_id, 500, "sale", "increase").await;
+
+    let req = RecordCustomerCreditPaymentRequest {
+        customer_id,
+        idempotency_key: format!(
+            "test-uuid-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ),
+        cash_received_minor: 300,
+        card_received_minor: 300, // Total 600
+        card_reference: Some("REF".to_string()),
+        cashier_label: "Admin".to_string(),
+        note: None,
+    };
+    let err = db.record_customer_credit_payment(req).await.unwrap_err();
+    assert_eq!(err.code, "validation_error");
+
+    let mut tx = db.pool().begin().await.unwrap();
+    let balance = verify_and_calculate_credit_balance(&mut *tx, customer_id)
+        .await
+        .unwrap();
+    assert_eq!(balance, 500); // Unchanged
+}
+
+#[tokio::test]
+async fn test_repayment_exact_mixed_tender() {
+    let (_dir, db) = fresh_db().await;
+    let customer_id = seed_customer(&db, "Test Customer", "555-0015", None).await;
+    seed_credit(&db, customer_id, 500, "sale", "increase").await;
+
+    let req = RecordCustomerCreditPaymentRequest {
+        customer_id,
+        idempotency_key: format!(
+            "test-uuid-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ),
+        cash_received_minor: 200,
+        card_received_minor: 300, // Total 500, exactly the balance
+        card_reference: Some("REF".to_string()),
+        cashier_label: "Admin".to_string(),
+        note: None,
+    };
+    let receipt = db.record_customer_credit_payment(req).await.unwrap();
+
+    assert_eq!(receipt.opening_balance_minor, 500);
+    assert_eq!(receipt.cash_received_minor, 200);
+    assert_eq!(receipt.card_received_minor, 300);
+    assert_eq!(receipt.card_applied_minor, 300);
+    assert_eq!(receipt.cash_applied_minor, 200);
+    assert_eq!(receipt.amount_applied_minor, 500);
+    assert_eq!(receipt.change_returned_minor, 0);
+    assert_eq!(receipt.closing_balance_minor, 0);
+
+    let mut tx = db.pool().begin().await.unwrap();
+    let balance = verify_and_calculate_credit_balance(&mut *tx, customer_id)
+        .await
+        .unwrap();
+    assert_eq!(balance, 0);
 }

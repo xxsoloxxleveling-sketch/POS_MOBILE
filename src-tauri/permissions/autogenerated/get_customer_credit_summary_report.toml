@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-get-customer-credit-summary-report"
+description = "Enables the get_customer_credit_summary_report command without any pre-configured scope."
+commands.allow = ["get_customer_credit_summary_report"]
+
+[[permission]]
+identifier = "deny-get-customer-credit-summary-report"
+description = "Denies the get_customer_credit_summary_report command without any pre-configured scope."
+commands.deny = ["get_customer_credit_summary_report"]

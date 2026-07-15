@@ -12,3 +12,8 @@ src-tauri/target/
 *.db
 *.sqlite
 *.sqlite3
+
+# Local agent settings and ad-hoc source archives are not project artifacts.
+.claude/settings.local.json
+src.zip
+src-tauri/src.zip

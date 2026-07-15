@@ -10,8 +10,8 @@ import {
   LoadingState,
   SearchInput,
   Select,
+  Field,
 } from '../ui';
-import { Field } from './Field';
 import {
   inventoryClient,
   type DeviceModel,
