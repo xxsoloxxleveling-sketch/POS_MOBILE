@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-get-slow-moving-inventory-report"
+description = "Enables the get_slow_moving_inventory_report command without any pre-configured scope."
+commands.allow = ["get_slow_moving_inventory_report"]
+
+[[permission]]
+identifier = "deny-get-slow-moving-inventory-report"
+description = "Denies the get_slow_moving_inventory_report command without any pre-configured scope."
+commands.deny = ["get_slow_moving_inventory_report"]

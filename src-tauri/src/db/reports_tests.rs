@@ -143,6 +143,36 @@ fn report_range_is_strict_inclusive_and_bounded() {
     }
 }
 
+#[test]
+fn inventory_movement_reconciliation_uses_signed_ledger_and_inclusive_boundaries() {
+    let movements = vec![
+        (10, "opening_balance".to_string(), "2026-06-30".to_string()),
+        (5, "purchase_receipt".to_string(), "2026-07-01".to_string()),
+        (-3, "sale".to_string(), "2026-07-31".to_string()),
+        (1, "customer_return".to_string(), "2026-07-31".to_string()),
+    ];
+    let (_, row, last_in, last_demand, _) =
+        Database::movement_totals(&movements, &range()).expect("movement totals");
+    assert_eq!(row.opening_quantity, 10);
+    assert_eq!(row.purchase_receipts, 5);
+    assert_eq!(row.sale_quantity, 3);
+    assert_eq!(row.customer_returns, 1);
+    assert_eq!(row.closing_quantity, 13);
+    assert_eq!(row.reconciliation_difference, 0);
+    assert_eq!(last_in.as_deref(), Some("2026-07-31"));
+    assert_eq!(last_demand.as_deref(), Some("2026-07-31"));
+}
+
+#[test]
+fn inventory_movement_analysis_preserves_zero_demand_as_safe_denominator_case() {
+    let movements = vec![(4, "opening_balance".to_string(), "2026-07-01".to_string())];
+    let (net, row, _, demand, _) =
+        Database::movement_totals(&movements, &range()).expect("movement totals");
+    assert_eq!(net, 0);
+    assert_eq!(row.reconciliation_difference, 0);
+    assert!(demand.is_none());
+}
+
 #[tokio::test]
 async fn empty_database_reports_zero_values_and_stable_methods() {
     let (_dir, db) = fresh_db().await;

@@ -411,10 +411,22 @@
           "markdownDescription": "Enables the get_expense_categories command without any pre-configured scope."
         },
         {
+          "description": "Enables the get_inventory_movement_reconciliation_report command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-inventory-movement-reconciliation-report",
+          "markdownDescription": "Enables the get_inventory_movement_reconciliation_report command without any pre-configured scope."
+        },
+        {
           "description": "Enables the get_inventory_summary command without any pre-configured scope.",
           "type": "string",
           "const": "allow-get-inventory-summary",
           "markdownDescription": "Enables the get_inventory_summary command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_inventory_turnover_report command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-inventory-turnover-report",
+          "markdownDescription": "Enables the get_inventory_turnover_report command without any pre-configured scope."
         },
         {
           "description": "Enables the get_inventory_valuation_report command without any pre-configured scope.",
@@ -499,6 +511,12 @@
           "type": "string",
           "const": "allow-get-schema-version",
           "markdownDescription": "Enables the get_schema_version command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_slow_moving_inventory_report command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-slow-moving-inventory-report",
+          "markdownDescription": "Enables the get_slow_moving_inventory_report command without any pre-configured scope."
         },
         {
           "description": "Enables the get_store_settings command without any pre-configured scope.",
@@ -1053,10 +1071,22 @@
           "markdownDescription": "Denies the get_expense_categories command without any pre-configured scope."
         },
         {
+          "description": "Denies the get_inventory_movement_reconciliation_report command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-inventory-movement-reconciliation-report",
+          "markdownDescription": "Denies the get_inventory_movement_reconciliation_report command without any pre-configured scope."
+        },
+        {
           "description": "Denies the get_inventory_summary command without any pre-configured scope.",
           "type": "string",
           "const": "deny-get-inventory-summary",
           "markdownDescription": "Denies the get_inventory_summary command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_inventory_turnover_report command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-inventory-turnover-report",
+          "markdownDescription": "Denies the get_inventory_turnover_report command without any pre-configured scope."
         },
         {
           "description": "Denies the get_inventory_valuation_report command without any pre-configured scope.",
@@ -1141,6 +1171,12 @@
           "type": "string",
           "const": "deny-get-schema-version",
           "markdownDescription": "Denies the get_schema_version command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_slow_moving_inventory_report command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-slow-moving-inventory-report",
+          "markdownDescription": "Denies the get_slow_moving_inventory_report command without any pre-configured scope."
         },
         {
           "description": "Denies the get_store_settings command without any pre-configured scope.",

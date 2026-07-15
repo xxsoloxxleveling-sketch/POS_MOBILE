@@ -2,6 +2,9 @@ export const REPORT_COMMANDS = Object.freeze({
   getProfitLossReport: 'get_profit_loss_report',
   getPaymentReconciliationReport: 'get_payment_reconciliation_report',
   getInventoryValuationReport: 'get_inventory_valuation_report',
+  getInventoryMovementReconciliationReport: 'get_inventory_movement_reconciliation_report',
+  getSlowMovingInventoryReport: 'get_slow_moving_inventory_report',
+  getInventoryTurnoverReport: 'get_inventory_turnover_report',
   exportReport: 'export_report',
 });
 
@@ -34,6 +37,7 @@ const emptyInventory = () => ({
   negativeQuantityUnits: 0,
   excludedInactiveItemCount: 0,
 });
+const emptyPage = (request) => ({ range: request.range, rows: [], total: 0, limit: request.limit ?? 25, offset: request.offset ?? 0 });
 
 const invokeOrPreview = async (deps, command, args, fallback) => {
   if (!deps.runningInsideTauri) return fallback;
@@ -51,6 +55,9 @@ export const createReportsClient = (deps) => ({
     invokeOrPreview(deps, REPORT_COMMANDS.getPaymentReconciliationReport, { range }, emptyPayments(range)),
   getInventoryValuation: () =>
     invokeOrPreview(deps, REPORT_COMMANDS.getInventoryValuationReport, undefined, emptyInventory()),
+  getInventoryMovementReconciliation: (request) => invokeOrPreview(deps, REPORT_COMMANDS.getInventoryMovementReconciliationReport, { request }, emptyPage(request)),
+  getSlowMovingInventory: (request) => invokeOrPreview(deps, REPORT_COMMANDS.getSlowMovingInventoryReport, { request }, emptyPage(request)),
+  getInventoryTurnover: (request) => invokeOrPreview(deps, REPORT_COMMANDS.getInventoryTurnoverReport, { request }, emptyPage(request)),
   exportReport: (request) =>
     invokeOrPreview(deps, REPORT_COMMANDS.exportReport, { request }, { status: 'cancelled', fileName: null }),
 });

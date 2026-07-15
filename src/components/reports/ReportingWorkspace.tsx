@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { BarChart3, CreditCard, PackageSearch, RefreshCw } from 'lucide-react';
 import { Badge, Button, EmptyState, ErrorState, Input, LoadingState } from '../ui';
-import { reportsClient, type ExportFormat, type ExportReport, type InventoryValuationReport, type PaymentReconciliationReport, type ProfitLossReport, type ReportDateRange } from '../../lib/reportsClient';
+import { reportsClient, type ExportFormat, type ExportReport, type InventoryValuationReport, type PaymentReconciliationReport, type ProfitLossReport, type ReportDateRange, type InventoryMovementReport, type SlowMovingInventoryReport, type InventoryTurnoverReport } from '../../lib/reportsClient';
 import { salesClient, type CreditAgingRow, type CreditSummaryReport, type OutstandingCreditRow } from '../../lib/salesClient';
 import { isRunningInsideTauri, type ClientError } from '../../lib/tauriClient';
 
@@ -31,6 +31,9 @@ interface ReportData {
   creditSummary: CreditSummaryReport | null;
   outstanding: OutstandingCreditRow[];
   aging: CreditAgingRow[];
+  movement: InventoryMovementReport;
+  slowMoving: SlowMovingInventoryReport;
+  turnover: InventoryTurnoverReport;
 }
 
 function Metric({ name, value, tone = 'default' }: { name: string; value: string; tone?: 'default' | 'success' | 'danger' }) {
@@ -60,15 +63,18 @@ export function ReportingWorkspace() {
     setLoading(true);
     setError(null);
     try {
-      const [profit, payments, inventory, creditSummary, outstanding, aging] = await Promise.all([
+      const [profit, payments, inventory, creditSummary, outstanding, aging, movement, slowMoving, turnover] = await Promise.all([
         reportsClient.getProfitLoss(range),
         reportsClient.getPaymentReconciliation(range),
         reportsClient.getInventoryValuation(),
         salesClient.getCustomerCreditSummaryReport(),
         salesClient.getOutstandingCreditReport(),
         salesClient.getCreditAgingReport(),
+        reportsClient.getInventoryMovementReconciliation({ range, limit: 25, offset: 0 }),
+        reportsClient.getSlowMovingInventory({ range, limit: 25, offset: 0 }),
+        reportsClient.getInventoryTurnover({ range, limit: 25, offset: 0 }),
       ]);
-      setData({ profit, payments, inventory, creditSummary, outstanding, aging });
+      setData({ profit, payments, inventory, creditSummary, outstanding, aging, movement, slowMoving, turnover });
     } catch (reason) {
       const clientError = reason as ClientError;
       setError(clientError.message || 'Reports could not be loaded.');
@@ -98,7 +104,7 @@ export function ReportingWorkspace() {
       const result = await reportsClient.exportReport({
         report: exportReport,
         format,
-        range: exportReport === 'profit_loss' || exportReport === 'payment_reconciliation' ? range : undefined,
+        range: ['profit_loss', 'payment_reconciliation', 'inventory_movement_reconciliation', 'slow_moving_inventory', 'inventory_turnover'].includes(exportReport) ? range : undefined,
       });
       if (result.status === 'saved') setExportMessage(`Exported ${result.fileName ?? 'report file'}.`);
     } catch (reason) {
@@ -145,6 +151,9 @@ export function ReportingWorkspace() {
                 <option value="customer_credit_summary">Customer-credit summary</option>
                 <option value="customer_credit_outstanding">Customer-credit outstanding</option>
                 <option value="customer_credit_aging">Customer-credit aging</option>
+                <option value="inventory_movement_reconciliation">Inventory movement reconciliation</option>
+                <option value="slow_moving_inventory">Slow-moving inventory</option>
+                <option value="inventory_turnover">Inventory turnover and velocity</option>
               </select>
             </label>
             <Button aria-label="Export selected report as CSV" onClick={() => void runExport('csv')} disabled={!desktopEnabled || Boolean(exportBusy)}>CSV</Button>
@@ -207,6 +216,22 @@ export function ReportingWorkspace() {
       <section aria-labelledby="inventory-heading" className="rounded-lg border border-pos-border bg-pos-surface p-4">
         <h3 id="inventory-heading" className="flex items-center gap-2 font-semibold text-pos-text"><PackageSearch size={18} aria-hidden="true" /> Current inventory valuation</h3>
         {data?.inventory && <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4"><Metric name="Value at weighted cost" value={money(data.inventory.inventoryValueMinor, data.inventory.currencyCode)} /><Metric name="Positive tracked units" value={String(data.inventory.positiveQuantityUnits)} /><Metric name="Zero-stock items" value={String(data.inventory.zeroQuantityItemCount)} /><Metric name="Negative-stock warnings" value={String(data.inventory.negativeQuantityItemCount)} tone={data.inventory.negativeQuantityItemCount ? 'danger' : 'default'} /></div>}
+      </section>
+
+      <section aria-labelledby="inventory-movement-heading" className="rounded-lg border border-pos-border bg-pos-surface p-4">
+        <h3 id="inventory-movement-heading" className="font-semibold text-pos-text">Inventory movement reconciliation</h3>
+        <p className="mt-1 text-sm text-pos-muted">Opening + stock in − stock out = closing. Nonzero differences are surfaced as data-quality warnings.</p>
+        {!data?.movement.rows.length ? <EmptyState className="mt-4 min-h-32" title="No eligible inventory movements" description="Active tracked non-service items will appear here." /> : <div className="mt-4 overflow-x-auto"><table className="min-w-[900px] w-full text-left text-sm"><thead className="text-xs uppercase text-pos-muted"><tr><th className="px-3 py-2">Item</th><th className="px-3 py-2 text-right">Opening</th><th className="px-3 py-2 text-right">Received</th><th className="px-3 py-2 text-right">Sold</th><th className="px-3 py-2 text-right">Repair use</th><th className="px-3 py-2 text-right">Closing</th><th className="px-3 py-2 text-right">Difference</th></tr></thead><tbody className="divide-y divide-pos-border">{data.movement.rows.map((row) => <tr key={row.itemId}><th className="px-3 py-3 font-medium text-pos-text">{row.itemName}<span className="block text-xs font-normal text-pos-muted">{row.sku}</span></th><td className="px-3 py-3 text-right">{row.openingQuantity}</td><td className="px-3 py-3 text-right">{row.purchaseReceipts}</td><td className="px-3 py-3 text-right">{row.saleQuantity}</td><td className="px-3 py-3 text-right">{row.repairConsumption}</td><td className="px-3 py-3 text-right">{row.closingQuantity}</td><td className={`px-3 py-3 text-right ${row.reconciliationDifference === 0 ? 'text-pos-success' : 'text-pos-danger'}`}>{row.reconciliationDifference}</td></tr>)}</tbody></table></div>}
+      </section>
+      <section aria-labelledby="slow-moving-heading" className="rounded-lg border border-pos-border bg-pos-surface p-4">
+        <h3 id="slow-moving-heading" className="font-semibold text-pos-text">Slow-moving inventory</h3>
+        <p className="mt-1 text-sm text-pos-muted">Operational demand age and current valuation; this is not FIFO physical age.</p>
+        {!data?.slowMoving.rows.length ? <EmptyState className="mt-4 min-h-32" title="No slow-moving inventory rows" description="The selected range returned no eligible items." /> : <div className="mt-4 overflow-x-auto"><table className="min-w-[820px] w-full text-left text-sm"><thead className="text-xs uppercase text-pos-muted"><tr><th className="px-3 py-2">Item</th><th className="px-3 py-2">Class</th><th className="px-3 py-2 text-right">On hand</th><th className="px-3 py-2 text-right">Value</th><th className="px-3 py-2 text-right">Days since demand</th><th className="px-3 py-2 text-right">Net consumed</th></tr></thead><tbody className="divide-y divide-pos-border">{data.slowMoving.rows.map((row) => <tr key={row.itemId}><th className="px-3 py-3 font-medium text-pos-text">{row.itemName}<span className="block text-xs font-normal text-pos-muted">{row.sku}</span></th><td className="px-3 py-3 text-pos-muted">{row.movementClassification}</td><td className="px-3 py-3 text-right">{row.currentQuantity}</td><td className="px-3 py-3 text-right">{money(row.currentValueMinor)}</td><td className="px-3 py-3 text-right">{row.daysSinceLastDemand ?? '—'}</td><td className="px-3 py-3 text-right">{row.netUnitsConsumed}</td></tr>)}</tbody></table></div>}
+      </section>
+      <section aria-labelledby="turnover-heading" className="rounded-lg border border-pos-border bg-pos-surface p-4">
+        <h3 id="turnover-heading" className="font-semibold text-pos-text">Turnover and velocity</h3>
+        <p className="mt-1 text-sm text-pos-muted">Sell-through uses integer basis points. Standard turnover is omitted because historical average inventory value is unavailable.</p>
+        {!data?.turnover.rows.length ? <EmptyState className="mt-4 min-h-32" title="No turnover rows" description="The selected range returned no eligible items." /> : <div className="mt-4 overflow-x-auto"><table className="min-w-[760px] w-full text-left text-sm"><thead className="text-xs uppercase text-pos-muted"><tr><th className="px-3 py-2">Item</th><th className="px-3 py-2 text-right">Opening</th><th className="px-3 py-2 text-right">Received</th><th className="px-3 py-2 text-right">Net consumed</th><th className="px-3 py-2 text-right">Closing</th><th className="px-3 py-2 text-right">Sell-through</th></tr></thead><tbody className="divide-y divide-pos-border">{data.turnover.rows.map((row) => <tr key={row.itemId}><th className="px-3 py-3 font-medium text-pos-text">{row.itemName}<span className="block text-xs font-normal text-pos-muted">{row.sku}</span></th><td className="px-3 py-3 text-right">{row.openingQuantity}</td><td className="px-3 py-3 text-right">{row.unitsReceived}</td><td className="px-3 py-3 text-right">{row.netUnitsConsumed}</td><td className="px-3 py-3 text-right">{row.closingQuantity}</td><td className="px-3 py-3 text-right">{(row.sellThroughBasisPoints / 100).toFixed(2)}%</td></tr>)}</tbody></table></div>}
       </section>
 
       <section aria-labelledby="credit-heading" className="rounded-lg border border-pos-border bg-pos-surface p-4">

@@ -83,6 +83,103 @@ pub struct InventoryValuationReport {
     pub excluded_inactive_item_count: i64,
 }
 
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct InventoryReportRequest {
+    pub range: ReportDateRange,
+    pub search: Option<String>,
+    pub limit: Option<i64>,
+    pub offset: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct InventoryMovementRow {
+    pub item_id: i64,
+    pub sku: String,
+    pub item_name: String,
+    pub current_quantity: i64,
+    pub opening_quantity: i64,
+    pub purchase_receipts: i64,
+    pub customer_returns: i64,
+    pub repair_restorations: i64,
+    pub positive_adjustments: i64,
+    pub sale_quantity: i64,
+    pub repair_consumption: i64,
+    pub negative_adjustments: i64,
+    pub closing_quantity: i64,
+    pub reconciliation_difference: i64,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct InventoryMovementReport {
+    pub range: ReportDateRange,
+    pub rows: Vec<InventoryMovementRow>,
+    pub total: i64,
+    pub limit: i64,
+    pub offset: i64,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SlowMovingInventoryRow {
+    pub item_id: i64,
+    pub sku: String,
+    pub item_name: String,
+    pub current_quantity: i64,
+    pub average_cost_minor: i64,
+    pub current_value_minor: i64,
+    pub last_stock_in_date: Option<String>,
+    pub last_demand_date: Option<String>,
+    pub days_since_last_demand: Option<i64>,
+    pub net_units_consumed: i64,
+    pub average_daily_demand_numerator: i64,
+    pub average_daily_demand_denominator: i64,
+    pub days_of_supply_numerator: Option<i64>,
+    pub days_of_supply_denominator: Option<i64>,
+    pub movement_classification: String,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SlowMovingInventoryReport {
+    pub range: ReportDateRange,
+    pub rows: Vec<SlowMovingInventoryRow>,
+    pub total: i64,
+    pub limit: i64,
+    pub offset: i64,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct InventoryTurnoverRow {
+    pub item_id: i64,
+    pub sku: String,
+    pub item_name: String,
+    pub opening_quantity: i64,
+    pub units_received: i64,
+    pub net_units_consumed: i64,
+    pub closing_quantity: i64,
+    pub sell_through_numerator: i64,
+    pub sell_through_denominator: i64,
+    pub sell_through_basis_points: i64,
+    pub average_daily_demand_numerator: i64,
+    pub average_daily_demand_denominator: i64,
+    pub days_of_supply_numerator: Option<i64>,
+    pub days_of_supply_denominator: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct InventoryTurnoverReport {
+    pub range: ReportDateRange,
+    pub rows: Vec<InventoryTurnoverRow>,
+    pub total: i64,
+    pub limit: i64,
+    pub offset: i64,
+}
+
 fn checked_add(a: i64, b: i64) -> AppResult<i64> {
     a.checked_add(b).ok_or_else(AppError::validation)
 }
@@ -193,6 +290,14 @@ struct InventoryValueRow {
     average_cost_minor: i64,
 }
 
+type MovementAnalysis = (
+    i64,
+    InventoryMovementRow,
+    Option<String>,
+    Option<String>,
+    i64,
+);
+
 impl PaymentReconciliationRow {
     fn new(method: &str) -> Self {
         Self {
@@ -232,6 +337,344 @@ impl PaymentReconciliationRow {
 }
 
 impl Database {
+    async fn inventory_report_items(
+        &self,
+        request: &InventoryReportRequest,
+    ) -> AppResult<Vec<(i64, String, String, i64, i64)>> {
+        let search = request
+            .search
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(|s| format!("%{s}%"));
+        sqlx::query_as(
+            "SELECT id, sku, name, on_hand_quantity, average_cost_minor FROM items
+             WHERE track_stock = 1 AND is_service = 0 AND is_active = 1
+               AND (? IS NULL OR sku LIKE ? OR name LIKE ?)
+             ORDER BY name COLLATE NOCASE, id",
+        )
+        .bind(search.clone())
+        .bind(search.clone())
+        .bind(search)
+        .fetch_all(self.pool())
+        .await
+        .map_err(|e| map_read_error("inventory report items", e))
+    }
+
+    async fn inventory_report_movements(
+        &self,
+        item_id: i64,
+        range: &ReportDateRange,
+    ) -> AppResult<Vec<(i64, String, String)>> {
+        sqlx::query_as(
+            "SELECT quantity_delta, movement_type, substr(created_at, 1, 10)
+             FROM stock_movements WHERE item_id = ? AND substr(created_at, 1, 10) <= ?
+             ORDER BY created_at, id",
+        )
+        .bind(item_id)
+        .bind(&range.end_date)
+        .fetch_all(self.pool())
+        .await
+        .map_err(|e| map_read_error("inventory report movements", e))
+    }
+
+    fn page_bounds(request: &InventoryReportRequest, total: i64) -> (i64, i64, usize, usize) {
+        let limit = request.limit.unwrap_or(25).clamp(1, 100);
+        let offset = request.offset.unwrap_or(0).max(0);
+        let start = usize::try_from(offset.min(total)).unwrap_or(0);
+        let end = start.saturating_add(usize::try_from(limit).unwrap_or(100));
+        (limit, offset, start, end)
+    }
+
+    fn movement_totals(
+        movements: &[(i64, String, String)],
+        range: &ReportDateRange,
+    ) -> AppResult<MovementAnalysis> {
+        let mut opening = 0;
+        let mut closing = 0;
+        let mut row = InventoryMovementRow {
+            item_id: 0,
+            sku: String::new(),
+            item_name: String::new(),
+            current_quantity: 0,
+            opening_quantity: 0,
+            purchase_receipts: 0,
+            customer_returns: 0,
+            repair_restorations: 0,
+            positive_adjustments: 0,
+            sale_quantity: 0,
+            repair_consumption: 0,
+            negative_adjustments: 0,
+            closing_quantity: 0,
+            reconciliation_difference: 0,
+        };
+        let mut last_in = None;
+        let mut last_demand = None;
+        for (delta, kind, date) in movements {
+            closing = checked_add(closing, *delta)?;
+            if *delta > 0 {
+                last_in = Some(date.clone());
+            }
+            if matches!(kind.as_str(), "sale" | "repair_use") && *delta < 0 {
+                last_demand = Some(date.clone());
+            }
+            if date < &range.start_date {
+                opening = checked_add(opening, *delta)?;
+                continue;
+            }
+            if date > &range.end_date {
+                continue;
+            }
+            match kind.as_str() {
+                "purchase_receipt" => {
+                    row.purchase_receipts = checked_add(row.purchase_receipts, *delta)?
+                }
+                "customer_return" => {
+                    row.customer_returns = checked_add(row.customer_returns, *delta)?;
+                }
+                "repair_reversal" => {
+                    row.repair_restorations = checked_add(row.repair_restorations, *delta)?;
+                }
+                "manual_increase" | "correction" | "opening_balance" if *delta > 0 => {
+                    row.positive_adjustments = checked_add(row.positive_adjustments, *delta)?
+                }
+                "sale" if *delta < 0 => {
+                    row.sale_quantity = checked_add(
+                        row.sale_quantity,
+                        delta.checked_abs().ok_or_else(AppError::validation)?,
+                    )?;
+                }
+                "repair_use" if *delta < 0 => {
+                    row.repair_consumption = checked_add(
+                        row.repair_consumption,
+                        delta.checked_abs().ok_or_else(AppError::validation)?,
+                    )?;
+                }
+                "manual_decrease" | "damage" | "internal_use" | "correction" if *delta < 0 => {
+                    row.negative_adjustments = checked_add(
+                        row.negative_adjustments,
+                        delta.checked_abs().ok_or_else(AppError::validation)?,
+                    )?
+                }
+                _ => {}
+            }
+        }
+        row.opening_quantity = opening;
+        row.closing_quantity = closing;
+        let net = checked_sub(
+            checked_add(row.sale_quantity, row.repair_consumption)?,
+            checked_add(row.customer_returns, row.repair_restorations)?,
+        )?;
+        row.reconciliation_difference = checked_sub(
+            checked_add(
+                opening,
+                checked_add(
+                    row.purchase_receipts,
+                    checked_add(
+                        row.customer_returns,
+                        checked_add(row.repair_restorations, row.positive_adjustments)?,
+                    )?,
+                )?,
+            )?,
+            checked_add(
+                checked_add(
+                    row.sale_quantity,
+                    checked_add(row.repair_consumption, row.negative_adjustments)?,
+                )?,
+                closing,
+            )?,
+        )?;
+        Ok((net, row, last_in, last_demand, closing))
+    }
+
+    pub async fn get_inventory_movement_reconciliation_report(
+        &self,
+        request: InventoryReportRequest,
+    ) -> AppResult<InventoryMovementReport> {
+        let range = request.range.validate()?;
+        let mut request = request;
+        request.range = range.clone();
+        let items = self.inventory_report_items(&request).await?;
+        let total = i64::try_from(items.len()).map_err(|_| AppError::validation())?;
+        let (limit, offset, start, end) = Self::page_bounds(&request, total);
+        let mut rows = Vec::new();
+        for (id, sku, name, current, _) in items
+            .into_iter()
+            .skip(start)
+            .take(end.saturating_sub(start))
+        {
+            let movements = self.inventory_report_movements(id, &range).await?;
+            let (_, mut row, _, _, _) = Self::movement_totals(&movements, &range)?;
+            row.item_id = id;
+            row.sku = sku;
+            row.item_name = name;
+            row.current_quantity = current;
+            rows.push(row);
+        }
+        Ok(InventoryMovementReport {
+            range,
+            rows,
+            total,
+            limit,
+            offset,
+        })
+    }
+
+    pub async fn get_slow_moving_inventory_report(
+        &self,
+        request: InventoryReportRequest,
+    ) -> AppResult<SlowMovingInventoryReport> {
+        let range = request.range.validate()?;
+        let mut request = request;
+        request.range = range.clone();
+        let items = self.inventory_report_items(&request).await?;
+        let total = i64::try_from(items.len()).map_err(|_| AppError::validation())?;
+        let (limit, offset, start, end) = Self::page_bounds(&request, total);
+        let days = checked_add(
+            days_from_civil(
+                parse_iso_date(&range.end_date)?.0,
+                parse_iso_date(&range.end_date)?.1,
+                parse_iso_date(&range.end_date)?.2,
+            ) - days_from_civil(
+                parse_iso_date(&range.start_date)?.0,
+                parse_iso_date(&range.start_date)?.1,
+                parse_iso_date(&range.start_date)?.2,
+            ),
+            1,
+        )?;
+        let mut rows = Vec::new();
+        for (id, sku, name, current, cost) in items
+            .into_iter()
+            .skip(start)
+            .take(end.saturating_sub(start))
+        {
+            let movements = self.inventory_report_movements(id, &range).await?;
+            let (net, _, last_in, last_demand, _) = Self::movement_totals(&movements, &range)?;
+            let days_since = last_demand.as_ref().map(|date| {
+                let e = parse_iso_date(&range.end_date).unwrap();
+                let d = parse_iso_date(date).unwrap();
+                days_from_civil(e.0, e.1, e.2) - days_from_civil(d.0, d.1, d.2)
+            });
+            let avg_den = days;
+            let supply_num = if net > 0 {
+                Some(checked_mul(current.max(0), avg_den)?)
+            } else {
+                None
+            };
+            let classification = if last_demand.is_none() {
+                "Never sold/used"
+            } else if net == 0 {
+                "No demand in selected period"
+            } else if net >= days {
+                "Fast moving"
+            } else if checked_mul(net, 4)? >= days {
+                "Moving"
+            } else {
+                "Slow moving"
+            };
+            rows.push(SlowMovingInventoryRow {
+                item_id: id,
+                sku,
+                item_name: name,
+                current_quantity: current,
+                average_cost_minor: cost,
+                current_value_minor: if current > 0 {
+                    checked_mul(current, cost)?
+                } else {
+                    0
+                },
+                last_stock_in_date: last_in,
+                last_demand_date: last_demand,
+                days_since_last_demand: days_since,
+                net_units_consumed: net,
+                average_daily_demand_numerator: net,
+                average_daily_demand_denominator: avg_den,
+                days_of_supply_numerator: supply_num,
+                days_of_supply_denominator: if net > 0 { Some(net) } else { None },
+                movement_classification: classification.into(),
+            });
+        }
+        Ok(SlowMovingInventoryReport {
+            range,
+            rows,
+            total,
+            limit,
+            offset,
+        })
+    }
+
+    pub async fn get_inventory_turnover_report(
+        &self,
+        request: InventoryReportRequest,
+    ) -> AppResult<InventoryTurnoverReport> {
+        let range = request.range.validate()?;
+        let mut request = request;
+        request.range = range.clone();
+        let items = self.inventory_report_items(&request).await?;
+        let total = i64::try_from(items.len()).map_err(|_| AppError::validation())?;
+        let (limit, offset, start, end) = Self::page_bounds(&request, total);
+        let days = days_from_civil(
+            parse_iso_date(&range.end_date)?.0,
+            parse_iso_date(&range.end_date)?.1,
+            parse_iso_date(&range.end_date)?.2,
+        ) - days_from_civil(
+            parse_iso_date(&range.start_date)?.0,
+            parse_iso_date(&range.start_date)?.1,
+            parse_iso_date(&range.start_date)?.2,
+        ) + 1;
+        let mut rows = Vec::new();
+        for (id, sku, name, current, _) in items
+            .into_iter()
+            .skip(start)
+            .take(end.saturating_sub(start))
+        {
+            let movements = self.inventory_report_movements(id, &range).await?;
+            let (net, row, _, _, _) = Self::movement_totals(&movements, &range)?;
+            let received = checked_add(
+                row.purchase_receipts,
+                checked_add(
+                    row.customer_returns,
+                    checked_add(row.repair_restorations, row.positive_adjustments)?,
+                )?,
+            )?;
+            let basis = checked_add(row.opening_quantity, received)?;
+            let bps = if basis > 0 {
+                checked_mul(net.max(0), 10_000)?
+                    .checked_div(basis)
+                    .ok_or_else(AppError::validation)?
+            } else {
+                0
+            };
+            rows.push(InventoryTurnoverRow {
+                item_id: id,
+                sku,
+                item_name: name,
+                opening_quantity: row.opening_quantity,
+                units_received: received,
+                net_units_consumed: net,
+                closing_quantity: current,
+                sell_through_numerator: net.max(0),
+                sell_through_denominator: basis.max(0),
+                sell_through_basis_points: bps,
+                average_daily_demand_numerator: net.max(0),
+                average_daily_demand_denominator: days,
+                days_of_supply_numerator: if net > 0 {
+                    Some(checked_mul(current.max(0), days)?)
+                } else {
+                    None
+                },
+                days_of_supply_denominator: if net > 0 { Some(net) } else { None },
+            });
+        }
+        Ok(InventoryTurnoverReport {
+            range,
+            rows,
+            total,
+            limit,
+            offset,
+        })
+    }
+
     async fn report_currency(&self) -> AppResult<String> {
         sqlx::query_scalar("SELECT currency_code FROM store_settings WHERE id = 1")
             .fetch_one(self.pool())

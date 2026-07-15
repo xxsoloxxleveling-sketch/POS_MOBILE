@@ -62,6 +62,10 @@ phase plan.
   cancellation as a normal result.
 - Least-privilege Tauri permissions for all 107 registered backend commands.
 - Shared `Field` UI primitive used by inventory, purchasing, and expenses.
+- Authoritative inventory movement reconciliation, slow-moving operational
+  indicators, sell-through basis points, demand velocity, and days-of-supply
+  reports. These use the append-only stock ledger and do not claim FIFO
+  physical age or standard average-inventory turnover.
 
 ## Database
 
@@ -92,7 +96,7 @@ enforcement and `PRAGMA integrity_check` are covered.
 - `npm.cmd run build`: pass.
 - `cargo fmt --check`: pass.
 - `cargo clippy --all-targets --all-features -- -D warnings`: pass.
-- `cargo test --offline --lib -j 1`: pass, 214 Rust tests.
+- `cargo test`: pass, 216 Rust tests.
 - `npm.cmd run tauri:build`: pass; installer rebuilt with native dialog support.
 - Installer: `src-tauri/target/release/bundle/nsis/Mobile Spare Parts POS_0.1.0-rc.1_x64-setup.exe`.
 - Dependency changes: added `tauri-plugin-dialog` 2.7.1 for the native save
@@ -106,9 +110,9 @@ enforcement and `PRAGMA integrity_check` are covered.
 
 1. Connect authoritative dashboard metrics and remove the intentionally empty
    dashboard state.
-2. Add inventory aging and the remaining purchase, supplier, repair-performance,
-   stock-movement, and expense-detail reports.
-3. Add inventory aging and turnover reports from authoritative stock-movement history.
+2. Add the remaining purchase, supplier, repair-performance, stock-movement,
+   and expense-detail reports.
+3. Connect the authoritative reporting services to live dashboard metrics.
 4. Implement verified backup and restore plus audit-log review.
 5. Run manual desktop/tablet UI, keyboard, focus, reduced-motion, console, and
    real-shop acceptance checks.
@@ -119,9 +123,10 @@ enforcement and `PRAGMA integrity_check` are covered.
 
 - The Dashboard does not yet calculate live totals; it directs users to the
   implemented operational workspaces without inventing values.
-- Reports now contains the authoritative financial foundation plus the existing
-  sales/return workflow, but inventory aging, purchase/supplier activity,
-  repair-performance detail, and exports remain.
+- Reports now contains the authoritative financial foundation, inventory
+  reconciliation/aging indicators, sell-through/velocity, and the existing
+  sales/return workflow. Purchase/supplier activity and repair-performance
+  detail remain.
 - Expense history currently loads the latest 100 rows and has no filter/export
   controls yet.
 - Browser preview is read-only and intentionally returns empty persisted data.

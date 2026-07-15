@@ -4,8 +4,9 @@ use crate::exports::{ExportRequest, ExportResponse};
 use crate::{
     db::{
         reports::{
+            InventoryMovementReport, InventoryReportRequest, InventoryTurnoverReport,
             InventoryValuationReport, PaymentReconciliationReport, ProfitLossReport,
-            ReportDateRange,
+            ReportDateRange, SlowMovingInventoryReport,
         },
         Database,
     },
@@ -33,6 +34,31 @@ pub async fn get_inventory_valuation_report(
     db: State<'_, Database>,
 ) -> AppResult<InventoryValuationReport> {
     db.get_inventory_valuation_report().await
+}
+
+#[tauri::command]
+pub async fn get_inventory_movement_reconciliation_report(
+    request: InventoryReportRequest,
+    db: State<'_, Database>,
+) -> AppResult<InventoryMovementReport> {
+    db.get_inventory_movement_reconciliation_report(request)
+        .await
+}
+
+#[tauri::command]
+pub async fn get_slow_moving_inventory_report(
+    request: InventoryReportRequest,
+    db: State<'_, Database>,
+) -> AppResult<SlowMovingInventoryReport> {
+    db.get_slow_moving_inventory_report(request).await
+}
+
+#[tauri::command]
+pub async fn get_inventory_turnover_report(
+    request: InventoryReportRequest,
+    db: State<'_, Database>,
+) -> AppResult<InventoryTurnoverReport> {
+    db.get_inventory_turnover_report(request).await
 }
 
 #[tauri::command]

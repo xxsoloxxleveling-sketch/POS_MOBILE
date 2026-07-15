@@ -7,6 +7,9 @@ test('report command names stay aligned with the backend', () => {
     getProfitLossReport: 'get_profit_loss_report',
     getPaymentReconciliationReport: 'get_payment_reconciliation_report',
     getInventoryValuationReport: 'get_inventory_valuation_report',
+    getInventoryMovementReconciliationReport: 'get_inventory_movement_reconciliation_report',
+    getSlowMovingInventoryReport: 'get_slow_moving_inventory_report',
+    getInventoryTurnoverReport: 'get_inventory_turnover_report',
     exportReport: 'export_report',
   });
 });
@@ -25,11 +28,17 @@ test('desktop report client sends typed argument shapes', async () => {
   await client.getProfitLoss(range);
   await client.getPaymentReconciliation(range);
   await client.getInventoryValuation();
+  await client.getInventoryMovementReconciliation({ range, limit: 25, offset: 0 });
+  await client.getSlowMovingInventory({ range, limit: 25, offset: 0 });
+  await client.getInventoryTurnover({ range, limit: 25, offset: 0 });
   await client.exportReport({ report: 'profit_loss', format: 'csv', range });
   assert.deepEqual(calls, [
     [REPORT_COMMANDS.getProfitLossReport, { range }],
     [REPORT_COMMANDS.getPaymentReconciliationReport, { range }],
     [REPORT_COMMANDS.getInventoryValuationReport, undefined],
+    [REPORT_COMMANDS.getInventoryMovementReconciliationReport, { request: { range, limit: 25, offset: 0 } }],
+    [REPORT_COMMANDS.getSlowMovingInventoryReport, { request: { range, limit: 25, offset: 0 } }],
+    [REPORT_COMMANDS.getInventoryTurnoverReport, { request: { range, limit: 25, offset: 0 } }],
     [REPORT_COMMANDS.exportReport, { request: { report: 'profit_loss', format: 'csv', range } }],
   ]);
 });

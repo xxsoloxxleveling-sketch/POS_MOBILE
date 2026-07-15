@@ -63,6 +63,13 @@ export interface InventoryValuationReport {
   negativeQuantityUnits: number;
   excludedInactiveItemCount: number;
 }
+export interface InventoryReportRequest { range: ReportDateRange; search?: string; limit?: number; offset?: number }
+export interface InventoryMovementRow { itemId:number; sku:string; itemName:string; currentQuantity:number; openingQuantity:number; purchaseReceipts:number; customerReturns:number; repairRestorations:number; positiveAdjustments:number; saleQuantity:number; repairConsumption:number; negativeAdjustments:number; closingQuantity:number; reconciliationDifference:number }
+export interface InventoryMovementReport { range:ReportDateRange; rows:InventoryMovementRow[]; total:number; limit:number; offset:number }
+export interface SlowMovingInventoryRow { itemId:number; sku:string; itemName:string; currentQuantity:number; averageCostMinor:number; currentValueMinor:number; lastStockInDate:string|null; lastDemandDate:string|null; daysSinceLastDemand:number|null; netUnitsConsumed:number; averageDailyDemandNumerator:number; averageDailyDemandDenominator:number; daysOfSupplyNumerator:number|null; daysOfSupplyDenominator:number|null; movementClassification:string }
+export interface SlowMovingInventoryReport { range:ReportDateRange; rows:SlowMovingInventoryRow[]; total:number; limit:number; offset:number }
+export interface InventoryTurnoverRow { itemId:number; sku:string; itemName:string; openingQuantity:number; unitsReceived:number; netUnitsConsumed:number; closingQuantity:number; sellThroughNumerator:number; sellThroughDenominator:number; sellThroughBasisPoints:number; averageDailyDemandNumerator:number; averageDailyDemandDenominator:number; daysOfSupplyNumerator:number|null; daysOfSupplyDenominator:number|null }
+export interface InventoryTurnoverReport { range:ReportDateRange; rows:InventoryTurnoverRow[]; total:number; limit:number; offset:number }
 
 export type ExportReport =
   | 'profit_loss'
@@ -70,7 +77,10 @@ export type ExportReport =
   | 'inventory_valuation'
   | 'customer_credit_summary'
   | 'customer_credit_outstanding'
-  | 'customer_credit_aging';
+  | 'customer_credit_aging'
+  | 'inventory_movement_reconciliation'
+  | 'slow_moving_inventory'
+  | 'inventory_turnover';
 export type ExportFormat = 'csv' | 'pdf';
 export interface ExportRequest { report: ExportReport; format: ExportFormat; range?: ReportDateRange }
 export interface ExportResponse { status: 'saved' | 'cancelled'; fileName: string | null }
@@ -79,6 +89,9 @@ interface ReportsClient {
   getProfitLoss: (range: ReportDateRange) => Promise<ProfitLossReport>;
   getPaymentReconciliation: (range: ReportDateRange) => Promise<PaymentReconciliationReport>;
   getInventoryValuation: () => Promise<InventoryValuationReport>;
+  getInventoryMovementReconciliation: (request: InventoryReportRequest) => Promise<InventoryMovementReport>;
+  getSlowMovingInventory: (request: InventoryReportRequest) => Promise<SlowMovingInventoryReport>;
+  getInventoryTurnover: (request: InventoryReportRequest) => Promise<InventoryTurnoverReport>;
   exportReport: (request: ExportRequest) => Promise<ExportResponse>;
 }
 

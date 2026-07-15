@@ -13,8 +13,8 @@ use crate::{
     db::{
         customer_credit::{CreditAgingRow, CreditSummaryReport, OutstandingCreditRow},
         reports::{
-            InventoryValuationReport, PaymentReconciliationReport, ProfitLossReport,
-            ReportDateRange,
+            InventoryReportRequest, InventoryValuationReport, PaymentReconciliationReport,
+            ProfitLossReport, ReportDateRange,
         },
         Database,
     },
@@ -38,6 +38,9 @@ pub enum ExportReport {
     CustomerCreditSummary,
     CustomerCreditOutstanding,
     CustomerCreditAging,
+    InventoryMovementReconciliation,
+    SlowMovingInventory,
+    InventoryTurnover,
 }
 
 #[derive(Debug, Clone, Copy, Deserialize)]
@@ -104,6 +107,9 @@ fn safe_stem(report: ExportReport) -> &'static str {
         ExportReport::CustomerCreditSummary => "customer-credit-summary",
         ExportReport::CustomerCreditOutstanding => "customer-credit-outstanding",
         ExportReport::CustomerCreditAging => "customer-credit-aging",
+        ExportReport::InventoryMovementReconciliation => "inventory-movement-reconciliation",
+        ExportReport::SlowMovingInventory => "slow-moving-inventory",
+        ExportReport::InventoryTurnover => "inventory-turnover",
     }
 }
 fn extension(format: ExportFormat) -> &'static str {
@@ -451,6 +457,115 @@ async fn build_export(db: &Database, request: &ExportRequest) -> AppResult<(Vec<
                         )
                     })
                     .collect(),
+            )
+        }
+        ExportReport::InventoryMovementReconciliation => {
+            let r = db
+                .get_inventory_movement_reconciliation_report(InventoryReportRequest {
+                    range: range.cloned().ok_or_else(AppError::validation)?,
+                    search: None,
+                    limit: Some(100),
+                    offset: Some(0),
+                })
+                .await?;
+            (
+                csv_text(
+                    std::iter::once(vec![
+                        "SKU".into(),
+                        "Item".into(),
+                        "Opening".into(),
+                        "Received".into(),
+                        "Sold".into(),
+                        "Repair use".into(),
+                        "Closing".into(),
+                        "Difference".into(),
+                    ])
+                    .chain(r.rows.iter().map(|x| {
+                        vec![
+                            x.sku.clone(),
+                            x.item_name.clone(),
+                            x.opening_quantity.to_string(),
+                            x.purchase_receipts.to_string(),
+                            x.sale_quantity.to_string(),
+                            x.repair_consumption.to_string(),
+                            x.closing_quantity.to_string(),
+                            x.reconciliation_difference.to_string(),
+                        ]
+                    })),
+                ),
+                vec![format!("Rows: {}", r.total)],
+            )
+        }
+        ExportReport::SlowMovingInventory => {
+            let r = db
+                .get_slow_moving_inventory_report(InventoryReportRequest {
+                    range: range.cloned().ok_or_else(AppError::validation)?,
+                    search: None,
+                    limit: Some(100),
+                    offset: Some(0),
+                })
+                .await?;
+            (
+                csv_text(
+                    std::iter::once(vec![
+                        "SKU".into(),
+                        "Item".into(),
+                        "Classification".into(),
+                        "On hand".into(),
+                        "Value minor".into(),
+                        "Days since demand".into(),
+                        "Net consumed".into(),
+                    ])
+                    .chain(r.rows.iter().map(|x| {
+                        vec![
+                            x.sku.clone(),
+                            x.item_name.clone(),
+                            x.movement_classification.clone(),
+                            x.current_quantity.to_string(),
+                            x.current_value_minor.to_string(),
+                            x.days_since_last_demand
+                                .map(|v| v.to_string())
+                                .unwrap_or_default(),
+                            x.net_units_consumed.to_string(),
+                        ]
+                    })),
+                ),
+                vec![format!("Rows: {}", r.total)],
+            )
+        }
+        ExportReport::InventoryTurnover => {
+            let r = db
+                .get_inventory_turnover_report(InventoryReportRequest {
+                    range: range.cloned().ok_or_else(AppError::validation)?,
+                    search: None,
+                    limit: Some(100),
+                    offset: Some(0),
+                })
+                .await?;
+            (
+                csv_text(
+                    std::iter::once(vec![
+                        "SKU".into(),
+                        "Item".into(),
+                        "Opening".into(),
+                        "Received".into(),
+                        "Net consumed".into(),
+                        "Closing".into(),
+                        "Sell-through bps".into(),
+                    ])
+                    .chain(r.rows.iter().map(|x| {
+                        vec![
+                            x.sku.clone(),
+                            x.item_name.clone(),
+                            x.opening_quantity.to_string(),
+                            x.units_received.to_string(),
+                            x.net_units_consumed.to_string(),
+                            x.closing_quantity.to_string(),
+                            x.sell_through_basis_points.to_string(),
+                        ]
+                    })),
+                ),
+                vec![format!("Rows: {}", r.total)],
             )
         }
     };
