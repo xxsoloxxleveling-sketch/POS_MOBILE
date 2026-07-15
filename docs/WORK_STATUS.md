@@ -6,16 +6,18 @@ phase plan.
 
 ## Checkpoint
 
-- Date: 2026-07-15.
-- Branch: `codex/phase-5c-clean-checkpoint`.
+- Date: 2026-07-16.
+- Branch: `codex/phase-5d-reporting-foundation`.
 - Application version: `0.1.0-rc.1`.
 - SQLite schema head: version 7.
-- Practical roadmap progress: about 75%. Core shop operations are largely
-  implemented; consolidated analytics, exports, backup/restore, audit review,
+- Practical roadmap progress: about 80%. Core shop operations and the
+  authoritative reporting foundation are implemented; dashboard analytics,
+  exports, backup/restore, audit review,
   and final release hardening remain.
 - Automated release gate: passing at this checkpoint.
-- Manual visual UI verification: pending because the in-app browser was not
-  available in the checkpoint environment.
+- Manual visual UI verification: browser-preview Reports checks passed at
+  1280x720, 1024px, and 768px without page overflow or console errors. Native
+  Tauri desktop acceptance remains pending.
 
 ## Phase Status
 
@@ -26,7 +28,7 @@ phase plan.
 | 2 | Inventory, suppliers, purchasing, stock movements | Core complete | CSV import/export and broader operational exports remain. |
 | 3 | POS, sales, payments, held sales, returns, receipts | Core complete | Additional payment rails and final shop acceptance testing remain. |
 | 4 | Customers, repairs, credit, expenses, recurring expenses | Core complete | Broader customer-history UX and manual visual acceptance remain. |
-| 5 | Dashboard, profit/loss, reports, aging, exports | Early/in progress | Dashboard metrics, P&L, inventory valuation/aging, payment reconciliation, expense reporting, and PDF/CSV exports. Credit report queries exist but are not yet connected to report UI. |
+| 5 | Dashboard, profit/loss, reports, aging, exports | In progress | Dashboard metrics, inventory aging, broader operational reports, and PDF/CSV exports. Authoritative P&L, payment reconciliation, current inventory valuation, expense category totals, and customer-credit reports are connected. |
 | 6 | Backup, restore, audit review, packaging, hardening | Partially started | NSIS packaging works. Backup/restore commands and UI, audit-log UI, performance testing, accessibility review, and release acceptance remain. |
 
 ## Implemented Workflows
@@ -45,7 +47,15 @@ phase plan.
   receipts, outstanding balances, aging, and summary report queries.
 - Expense categories, manual expense recording, recurring rules, automatic due
   generation, idempotent occurrence keys, and an Expenses workspace.
-- Least-privilege Tauri permissions for all 103 registered backend commands.
+- Authoritative date-range P&L across finalized sales and repairs, exact return
+  deductions, snapshot COGS and returned-cost reversal, expense totals, and
+  checked integer overflow handling.
+- Payment reconciliation with separate tender, repair, customer-credit
+  collection, credit issuance, refund, change, and expense components.
+- Current active-inventory valuation at weighted-average cost, with zero and
+  negative stock surfaced explicitly, plus customer-credit summary,
+  outstanding, and aging views in Reports.
+- Least-privilege Tauri permissions for all 106 registered backend commands.
 - Shared `Field` UI primitive used by inventory, purchasing, and expenses.
 
 ## Database
@@ -73,11 +83,11 @@ enforcement and `PRAGMA integrity_check` are covered.
 ## Checkpoint Validation
 
 - `npm.cmd run lint`: pass.
-- `npm.cmd test -- --run`: pass, 275 tests.
+- `npm.cmd test -- --run`: pass, 283 tests.
 - `npm.cmd run build`: pass.
 - `cargo fmt --check`: pass.
 - `cargo clippy --all-targets --all-features -- -D warnings`: pass.
-- `cargo test`: pass, 201 Rust tests.
+- `cargo test`: pass, 211 Rust tests.
 - `npm.cmd run tauri:build`: pass.
 - Installer: `src-tauri/target/release/bundle/nsis/Mobile Spare Parts POS_0.1.0-rc.1_x64-setup.exe`.
 - Dependency changes: none.
@@ -89,8 +99,8 @@ enforcement and `PRAGMA integrity_check` are covered.
 
 1. Connect authoritative dashboard metrics and remove the intentionally empty
    dashboard state.
-2. Build consolidated reporting: profit/loss, expense totals, inventory
-   valuation/aging, payment reconciliation, and customer-credit report UI.
+2. Add inventory aging and the remaining purchase, supplier, repair-performance,
+   stock-movement, and expense-detail reports.
 3. Add CSV/PDF exports with reconciliation tests.
 4. Implement verified backup and restore plus audit-log review.
 5. Run manual desktop/tablet UI, keyboard, focus, reduced-motion, console, and
@@ -102,8 +112,9 @@ enforcement and `PRAGMA integrity_check` are covered.
 
 - The Dashboard does not yet calculate live totals; it directs users to the
   implemented operational workspaces without inventing values.
-- The current Reports workspace is sales history and return handling, not the
-  complete Phase 5 reporting suite.
+- Reports now contains the authoritative financial foundation plus the existing
+  sales/return workflow, but inventory aging, purchase/supplier activity,
+  repair-performance detail, and exports remain.
 - Expense history currently loads the latest 100 rows and has no filter/export
   controls yet.
 - Browser preview is read-only and intentionally returns empty persisted data.

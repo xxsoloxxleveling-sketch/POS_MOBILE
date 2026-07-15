@@ -3,13 +3,14 @@ import { FileText, ReceiptText, RotateCcw, Undo2 } from 'lucide-react';
 import { Badge, Button, EmptyState, Input, SearchInput } from '../components/ui';
 import { isRunningInsideTauri, type ClientError } from '../lib/tauriClient';
 import { salesClient, type SaleDetail } from '../lib/salesClient';
+import { ReportingWorkspace } from '../components/reports/ReportingWorkspace';
 
 const formatMoney = (amount: number, currency = 'PKR') =>
   new Intl.NumberFormat('en-PK', { style: 'currency', currency, maximumFractionDigits: 0 }).format(amount / 100);
 
 const toMinor = (value: string) => Math.max(0, Math.round(Number(value || '0') * 100));
 
-export function Reports() {
+function SalesWorkspace() {
   const desktopEnabled = isRunningInsideTauri();
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
@@ -319,6 +320,24 @@ export function Reports() {
           </div>
         )}
       </aside>
+    </div>
+  );
+}
+
+export function Reports() {
+  const [workspace, setWorkspace] = useState<'financial' | 'sales'>('financial');
+
+  return (
+    <div className="mx-auto flex h-full w-full max-w-[1600px] min-w-0 flex-col gap-4">
+      <nav aria-label="Report workspaces" className="flex flex-wrap gap-2">
+        <Button variant={workspace === 'financial' ? 'primary' : 'secondary'} aria-pressed={workspace === 'financial'} onClick={() => setWorkspace('financial')}>
+          Financial reports
+        </Button>
+        <Button variant={workspace === 'sales' ? 'primary' : 'secondary'} aria-pressed={workspace === 'sales'} onClick={() => setWorkspace('sales')}>
+          Sales and returns
+        </Button>
+      </nav>
+      {workspace === 'financial' ? <ReportingWorkspace /> : <SalesWorkspace />}
     </div>
   );
 }

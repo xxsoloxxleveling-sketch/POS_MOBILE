@@ -411,6 +411,12 @@
           "markdownDescription": "Enables the get_inventory_summary command without any pre-configured scope."
         },
         {
+          "description": "Enables the get_inventory_valuation_report command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-inventory-valuation-report",
+          "markdownDescription": "Enables the get_inventory_valuation_report command without any pre-configured scope."
+        },
+        {
           "description": "Enables the get_item command without any pre-configured scope.",
           "type": "string",
           "const": "allow-get-item",
@@ -427,6 +433,18 @@
           "type": "string",
           "const": "allow-get-part-type",
           "markdownDescription": "Enables the get_part_type command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_payment_reconciliation_report command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-payment-reconciliation-report",
+          "markdownDescription": "Enables the get_payment_reconciliation_report command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_profit_loss_report command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-profit-loss-report",
+          "markdownDescription": "Enables the get_profit_loss_report command without any pre-configured scope."
         },
         {
           "description": "Enables the get_purchase command without any pre-configured scope.",
@@ -1029,6 +1047,12 @@
           "markdownDescription": "Denies the get_inventory_summary command without any pre-configured scope."
         },
         {
+          "description": "Denies the get_inventory_valuation_report command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-inventory-valuation-report",
+          "markdownDescription": "Denies the get_inventory_valuation_report command without any pre-configured scope."
+        },
+        {
           "description": "Denies the get_item command without any pre-configured scope.",
           "type": "string",
           "const": "deny-get-item",
@@ -1045,6 +1069,18 @@
           "type": "string",
           "const": "deny-get-part-type",
           "markdownDescription": "Denies the get_part_type command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_payment_reconciliation_report command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-payment-reconciliation-report",
+          "markdownDescription": "Denies the get_payment_reconciliation_report command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_profit_loss_report command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-profit-loss-report",
+          "markdownDescription": "Denies the get_profit_loss_report command without any pre-configured scope."
         },
         {
           "description": "Denies the get_purchase command without any pre-configured scope.",

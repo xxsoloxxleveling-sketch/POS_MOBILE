@@ -707,31 +707,17 @@ impl Database {
     }
 
     pub async fn get_customer_credit_summary_report(&self) -> AppResult<CreditSummaryReport> {
-        #[derive(FromRow)]
-        struct SummaryRow {
-            outstanding_balance_minor: i64,
-            last_payment_date: Option<String>,
-        }
-        let rows: Vec<SummaryRow> = sqlx::query_as(
-            "SELECT
-                SUM(CASE WHEN l.direction = 'increase' THEN l.amount_minor ELSE -l.amount_minor END) as outstanding_balance_minor,
-                MAX(CASE WHEN l.source_type = 'credit_payment' THEN l.created_at ELSE NULL END) as last_payment_date
-             FROM customers c
-             JOIN customer_credit_ledger l ON l.customer_id = c.id
-             GROUP BY c.id
-             HAVING outstanding_balance_minor > 0"
-        )
-        .fetch_all(self.pool())
-        .await
-        .map_err(|e| map_read_error("customer_credit_ledger", e))?;
+        let rows = self.get_outstanding_credit_report().await?;
 
         let customers_with_balance = rows.len() as i64;
-        let mut total_outstanding_minor = 0;
-        let mut largest_outstanding_minor = 0;
+        let mut total_outstanding_minor = 0_i64;
+        let mut largest_outstanding_minor = 0_i64;
         let mut last_payment_activity_date: Option<String> = None;
 
         for r in &rows {
-            total_outstanding_minor += r.outstanding_balance_minor;
+            total_outstanding_minor = total_outstanding_minor
+                .checked_add(r.outstanding_balance_minor)
+                .ok_or_else(AppError::validation)?;
             if r.outstanding_balance_minor > largest_outstanding_minor {
                 largest_outstanding_minor = r.outstanding_balance_minor;
             }
@@ -799,7 +785,10 @@ impl Database {
             if e.direction == "increase" {
                 entry.2.push((e.amount_minor, e.days_old));
             } else if e.direction == "decrease" {
-                entry.3 += e.amount_minor;
+                entry.3 = entry
+                    .3
+                    .checked_add(e.amount_minor)
+                    .ok_or_else(AppError::validation)?;
             }
         }
 
@@ -811,10 +800,14 @@ impl Database {
                     break;
                 }
                 if total_payments >= *amount {
-                    total_payments -= *amount;
+                    total_payments = total_payments
+                        .checked_sub(*amount)
+                        .ok_or_else(AppError::validation)?;
                     *amount = 0;
                 } else {
-                    *amount -= total_payments;
+                    *amount = amount
+                        .checked_sub(total_payments)
+                        .ok_or_else(AppError::validation)?;
                     total_payments = 0;
                 }
             }
@@ -832,15 +825,30 @@ impl Database {
 
             for (amount, days_old) in increases {
                 if amount > 0 {
-                    r.total_outstanding_minor += amount;
+                    r.total_outstanding_minor = r
+                        .total_outstanding_minor
+                        .checked_add(amount)
+                        .ok_or_else(AppError::validation)?;
                     if days_old <= 30 {
-                        r.days_30_minor += amount;
+                        r.days_30_minor = r
+                            .days_30_minor
+                            .checked_add(amount)
+                            .ok_or_else(AppError::validation)?;
                     } else if days_old <= 60 {
-                        r.days_60_minor += amount;
+                        r.days_60_minor = r
+                            .days_60_minor
+                            .checked_add(amount)
+                            .ok_or_else(AppError::validation)?;
                     } else if days_old <= 90 {
-                        r.days_90_minor += amount;
+                        r.days_90_minor = r
+                            .days_90_minor
+                            .checked_add(amount)
+                            .ok_or_else(AppError::validation)?;
                     } else {
-                        r.days_90_plus_minor += amount;
+                        r.days_90_plus_minor = r
+                            .days_90_plus_minor
+                            .checked_add(amount)
+                            .ok_or_else(AppError::validation)?;
                     }
                 }
             }

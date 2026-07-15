@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-get-inventory-valuation-report"
+description = "Enables the get_inventory_valuation_report command without any pre-configured scope."
+commands.allow = ["get_inventory_valuation_report"]
+
+[[permission]]
+identifier = "deny-get-inventory-valuation-report"
+description = "Denies the get_inventory_valuation_report command without any pre-configured scope."
+commands.deny = ["get_inventory_valuation_report"]
