@@ -106,7 +106,11 @@ export type ExportReport =
   | 'customer_credit_aging'
   | 'inventory_movement_reconciliation'
   | 'slow_moving_inventory'
-  | 'inventory_turnover';
+  | 'inventory_turnover'
+  | 'purchases'
+  | 'repairs'
+  | 'expenses'
+  | 'stock_movements';
 export type ExportFormat = 'csv' | 'pdf';
 export interface ExportRequest { report: ExportReport; format: ExportFormat; range?: ReportDateRange }
 export interface ExportResponse { status: 'saved' | 'cancelled'; fileName: string | null }

@@ -41,6 +41,10 @@ pub enum ExportReport {
     InventoryMovementReconciliation,
     SlowMovingInventory,
     InventoryTurnover,
+    Purchases,
+    Repairs,
+    Expenses,
+    StockMovements,
 }
 
 #[derive(Debug, Clone, Copy, Deserialize)]
@@ -110,6 +114,10 @@ fn safe_stem(report: ExportReport) -> &'static str {
         ExportReport::InventoryMovementReconciliation => "inventory-movement-reconciliation",
         ExportReport::SlowMovingInventory => "slow-moving-inventory",
         ExportReport::InventoryTurnover => "inventory-turnover",
+        ExportReport::Purchases => "purchases",
+        ExportReport::Repairs => "repairs",
+        ExportReport::Expenses => "expenses",
+        ExportReport::StockMovements => "stock-movements",
     }
 }
 fn extension(format: ExportFormat) -> &'static str {
@@ -566,6 +574,141 @@ async fn build_export(db: &Database, request: &ExportRequest) -> AppResult<(Vec<
                     })),
                 ),
                 vec![format!("Rows: {}", r.total)],
+            )
+        }
+        ExportReport::Purchases => {
+            let r = db
+                .list_purchases(&crate::db::purchasing::PurchaseListParams {
+                    date_from: range.map(|r| r.start_date.clone()),
+                    date_to: range.map(|r| r.end_date.clone()),
+                    limit: Some(1000000), // Max for export
+                    ..Default::default()
+                })
+                .await?;
+            (
+                csv_text(
+                    std::iter::once(vec![
+                        "ID".into(),
+                        "Date".into(),
+                        "Reference".into(),
+                        "Supplier".into(),
+                        "Status".into(),
+                        "Total Minor".into(),
+                    ])
+                    .chain(r.items.iter().map(|x| {
+                        vec![
+                            x.row.id.to_string(),
+                            x.row.purchase_date.clone(),
+                            x.row.invoice_reference.clone().unwrap_or_default(),
+                            x.row.supplier_name.clone(),
+                            x.row.status.clone(),
+                            x.total_minor.to_string(),
+                        ]
+                    })),
+                ),
+                vec![format!("Rows: {}", r.items.len())],
+            )
+        }
+        ExportReport::Repairs => {
+            let r = db
+                .list_repairs(&crate::db::repairs::RepairListParams {
+                    date_from: range.map(|r| r.start_date.clone()),
+                    date_to: range.map(|r| r.end_date.clone()),
+                    limit: Some(1000000), // Max for export
+                    ..Default::default()
+                })
+                .await?;
+            (
+                csv_text(
+                    std::iter::once(vec![
+                        "ID".into(),
+                        "Number".into(),
+                        "Customer".into(),
+                        "Device".into(),
+                        "Status".into(),
+                        "Total Minor".into(),
+                    ])
+                    .chain(r.items.iter().map(|x| {
+                        vec![
+                            x.id.to_string(),
+                            x.repair_number.clone(),
+                            x.customer_name_snapshot.clone(),
+                            format!("{} {}", x.device_brand, x.device_model),
+                            x.status.clone(),
+                            x.final_grand_total_minor
+                                .map(|v| v.to_string())
+                                .unwrap_or_default(),
+                        ]
+                    })),
+                ),
+                vec![format!("Rows: {}", r.items.len())],
+            )
+        }
+        ExportReport::Expenses => {
+            let r = db
+                .list_expenses(crate::db::expenses::ExpenseListParams {
+                    date_from: range.map(|r| r.start_date.clone()),
+                    date_to: range.map(|r| r.end_date.clone()),
+                    limit: Some(1000000), // Max for export
+                    offset: Some(0),
+                })
+                .await?;
+            (
+                csv_text(
+                    std::iter::once(vec![
+                        "ID".into(),
+                        "Date".into(),
+                        "Category".into(),
+                        "Vendor".into(),
+                        "Payment Method".into(),
+                        "Amount Minor".into(),
+                    ])
+                    .chain(r.items.iter().map(|x| {
+                        vec![
+                            x.id.to_string(),
+                            x.expense_date.clone(),
+                            x.category_name.clone(),
+                            x.vendor.clone().unwrap_or_default(),
+                            x.payment_method.clone(),
+                            x.amount_minor.to_string(),
+                        ]
+                    })),
+                ),
+                vec![format!("Rows: {}", r.items.len())],
+            )
+        }
+        ExportReport::StockMovements => {
+            let r = db
+                .list_item_stock_movements(
+                    None,
+                    &crate::db::items::MovementHistoryParams {
+                        date_from: range.map(|r| r.start_date.clone()),
+                        date_to: range.map(|r| r.end_date.clone()),
+                        limit: Some(1000000), // Max for export
+                        ..Default::default()
+                    },
+                )
+                .await?;
+            (
+                csv_text(
+                    std::iter::once(vec![
+                        "ID".into(),
+                        "Date".into(),
+                        "Item ID".into(),
+                        "Type".into(),
+                        "Quantity Delta".into(),
+                    ])
+                    .chain(r.items.iter().map(|x| {
+                        vec![
+                            x.id.to_string(),
+                            x.created_at.clone(),
+                            x.item_id.to_string(),
+                            x.movement_type.clone(),
+                            x.quantity_delta.to_string(),
+                        ]
+                    })),
+                ),
+                vec![format!("Rows: {}", r.items.len())],
             )
         }
     };

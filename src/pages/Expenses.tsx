@@ -35,12 +35,12 @@ export function Expenses() {
     try {
       setLoading(true);
       setError(null);
-      const [fetchedExpenses, fetchedCategories, fetchedRules] = await Promise.all([
-        client.listExpenses(100, 0),
+      const [result, fetchedCategories, fetchedRules] = await Promise.all([
+        client.listExpenses({ limit: 100, offset: 0 }),
         client.getExpenseCategories(),
         client.listRecurringRules(),
       ]);
-      setExpenses(fetchedExpenses);
+      setExpenses(result.items);
       setCategories(fetchedCategories);
       setRecurringRules(fetchedRules);
     } catch (err) {

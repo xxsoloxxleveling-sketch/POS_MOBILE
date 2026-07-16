@@ -76,9 +76,23 @@ export interface UpdateRecurringExpenseRuleRequest {
   isActive: boolean;
 }
 
+export interface ExpenseListParams {
+  dateFrom?: string;
+  dateTo?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export interface ExpensePage {
+  items: Expense[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
 export interface ExpensesClient {
   getExpenseCategories(): Promise<ExpenseCategory[]>;
-  listExpenses(limit: number, offset: number): Promise<Expense[]>;
+  listExpenses(params: ExpenseListParams): Promise<ExpensePage>;
   recordExpense(req: CreateExpenseRequest): Promise<Expense>;
   listRecurringRules(): Promise<RecurringExpenseRule[]>;
   createRecurringRule(req: CreateRecurringExpenseRuleRequest): Promise<RecurringExpenseRule>;

@@ -30,13 +30,13 @@ test('desktop expense client sends the expected argument shapes', async () => {
   });
   const request = { idempotencyKey: 'key-1', amountMinor: 1250 };
 
-  await client.listExpenses(100, 0);
+  await client.listExpenses({ limit: 100, offset: 0 });
   await client.recordExpense(request);
   await client.updateRecurringRule(4, request);
   assert.equal(await client.generateDueRecurringExpenses(), 2);
 
   assert.deepEqual(calls, [
-    [EXPENSE_COMMANDS.listExpenses, { limit: 100, offset: 0 }],
+    [EXPENSE_COMMANDS.listExpenses, { params: { limit: 100, offset: 0 } }],
     [EXPENSE_COMMANDS.recordExpense, { req: request }],
     [EXPENSE_COMMANDS.updateRecurringRule, { id: 4, req: request }],
     [EXPENSE_COMMANDS.generateDueRecurringExpenses, undefined],
@@ -52,7 +52,12 @@ test('browser preview returns empty reads and rejects writes without invoking', 
   });
 
   assert.deepEqual(await client.getExpenseCategories(), []);
-  assert.deepEqual(await client.listExpenses(20, 0), []);
+  assert.deepEqual(await client.listExpenses({ limit: 20, offset: 0 }), {
+    items: [],
+    total: 0,
+    limit: 20,
+    offset: 0,
+  });
   await assert.rejects(
     () => client.recordExpense({}),
     (error) => error.code === 'browser_preview_disabled',

@@ -66,6 +66,8 @@ export interface PurchaseListParams {
   search?: string;
   supplierId?: number;
   status?: PurchaseStatus;
+  dateFrom?: string;
+  dateTo?: string;
   limit?: number;
   offset?: number;
 }

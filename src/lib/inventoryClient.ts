@@ -212,6 +212,8 @@ export interface StockAdjustmentResult {
 
 export interface MovementHistoryParams {
   movementType?: string;
+  dateFrom?: string;
+  dateTo?: string;
   limit?: number;
   offset?: number;
 }
@@ -264,7 +266,7 @@ interface ItemsClient {
   archive: (id: number) => Promise<ItemDetail>;
   reactivate: (id: number) => Promise<ItemDetail>;
   adjustStock: (request: AdjustStockRequest) => Promise<StockAdjustmentResult>;
-  listMovements: (itemId: number, params: MovementHistoryParams) => Promise<Page<StockMovement>>;
+  listMovements: (itemId: number | null, params: MovementHistoryParams) => Promise<Page<StockMovement>>;
   summary: () => Promise<InventorySummary>;
 }
 

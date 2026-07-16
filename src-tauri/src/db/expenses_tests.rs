@@ -51,8 +51,16 @@ async fn test_create_and_list_expenses() {
     bad_req2.idempotency_key = "test_idemp_3".to_string();
     assert!(db.record_expense(bad_req2).await.is_err());
 
-    let list = db.list_expenses(10, 0).await.unwrap();
-    assert_eq!(list.len(), 1);
+    let list = db
+        .list_expenses(crate::db::expenses::ExpenseListParams {
+            limit: Some(10),
+            offset: Some(0),
+            date_from: None,
+            date_to: None,
+        })
+        .await
+        .unwrap();
+    assert_eq!(list.items.len(), 1);
 }
 
 #[tokio::test]

@@ -260,6 +260,8 @@ impl ItemListParams {
 #[serde(rename_all = "camelCase")]
 pub struct MovementHistoryParams {
     pub movement_type: Option<String>,
+    pub date_from: Option<String>,
+    pub date_to: Option<String>,
     pub limit: Option<i64>,
     pub offset: Option<i64>,
 }
@@ -771,7 +773,7 @@ impl Database {
     /// List an item's stock movements, newest first, with an optional type filter.
     pub async fn list_item_stock_movements(
         &self,
-        item_id: i64,
+        item_id: Option<i64>,
         params: &MovementHistoryParams,
     ) -> AppResult<MovementPage> {
         let limit = params
@@ -779,32 +781,79 @@ impl Database {
             .unwrap_or(super::support::DEFAULT_PAGE_SIZE)
             .clamp(1, super::support::MAX_PAGE_SIZE);
         let offset = params.offset.unwrap_or(0).max(0);
-        let type_filter = params
+
+        let mut qb_items = sqlx::QueryBuilder::<'_, Sqlite>::new(format!(
+            "SELECT {MOVEMENT_COLUMNS} FROM stock_movements"
+        ));
+        let mut qb_count =
+            sqlx::QueryBuilder::<'_, Sqlite>::new("SELECT COUNT(*) FROM stock_movements");
+
+        let mut has_clause = false;
+
+        if let Some(id) = item_id {
+            qb_items.push(" WHERE item_id = ").push_bind(id);
+            qb_count.push(" WHERE item_id = ").push_bind(id);
+            has_clause = true;
+        }
+
+        if let Some(movement_type) = params
             .movement_type
             .as_deref()
             .map(str::trim)
-            .filter(|s| !s.is_empty());
+            .filter(|s| !s.is_empty())
+        {
+            let prefix = if has_clause { " AND " } else { " WHERE " };
+            qb_items
+                .push(prefix)
+                .push("movement_type = ")
+                .push_bind(movement_type);
+            qb_count
+                .push(prefix)
+                .push("movement_type = ")
+                .push_bind(movement_type);
+            has_clause = true;
+        }
 
-        let where_clause = "WHERE item_id = ? AND (? IS NULL OR movement_type = ?)";
-        let list_sql = format!(
-            "SELECT {MOVEMENT_COLUMNS} FROM stock_movements {where_clause} \
-             ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
-        );
-        let items = sqlx::query_as::<_, StockMovement>(&list_sql)
-            .bind(item_id)
-            .bind(type_filter)
-            .bind(type_filter)
-            .bind(limit)
-            .bind(offset)
+        if let Some(ref date_from) = params.date_from {
+            let prefix = if has_clause { " AND " } else { " WHERE " };
+            let from_ts = format!("{}T00:00:00Z", date_from);
+            qb_items
+                .push(prefix)
+                .push("created_at >= ")
+                .push_bind(from_ts.clone());
+            qb_count
+                .push(prefix)
+                .push("created_at >= ")
+                .push_bind(from_ts);
+            has_clause = true;
+        }
+
+        if let Some(ref date_to) = params.date_to {
+            let prefix = if has_clause { " AND " } else { " WHERE " };
+            let to_ts = format!("{}T23:59:59Z", date_to);
+            qb_items
+                .push(prefix)
+                .push("created_at <= ")
+                .push_bind(to_ts.clone());
+            qb_count
+                .push(prefix)
+                .push("created_at <= ")
+                .push_bind(to_ts);
+        }
+
+        qb_items
+            .push(" ORDER BY created_at DESC, id DESC LIMIT ")
+            .push_bind(limit);
+        qb_items.push(" OFFSET ").push_bind(offset);
+
+        let items = qb_items
+            .build_query_as::<StockMovement>()
             .fetch_all(self.pool())
             .await
             .map_err(|e| map_read_error("stock_movements", e))?;
 
-        let count_sql = format!("SELECT COUNT(*) FROM stock_movements {where_clause}");
-        let total: i64 = sqlx::query_scalar(&count_sql)
-            .bind(item_id)
-            .bind(type_filter)
-            .bind(type_filter)
+        let total: i64 = qb_count
+            .build_query_scalar()
             .fetch_one(self.pool())
             .await
             .map_err(|e| map_read_error("stock_movements", e))?;
@@ -1093,7 +1142,7 @@ mod tests {
         let (_b, cat) = seed_refs(&db).await;
         let detail = db.create_item(&base_create("SKU-1", cat)).await.unwrap();
         let page = db
-            .list_item_stock_movements(detail.item.id, &MovementHistoryParams::default())
+            .list_item_stock_movements(Some(detail.item.id), &MovementHistoryParams::default())
             .await
             .unwrap();
         assert_eq!(page.total, 0);
@@ -1108,7 +1157,7 @@ mod tests {
         let detail = db.create_item(&req).await.expect("create");
         assert_eq!(detail.item.on_hand_quantity, 12);
         let page = db
-            .list_item_stock_movements(detail.item.id, &MovementHistoryParams::default())
+            .list_item_stock_movements(Some(detail.item.id), &MovementHistoryParams::default())
             .await
             .unwrap();
         assert_eq!(page.total, 1);
@@ -1622,7 +1671,7 @@ mod tests {
         // Balance unchanged and no movement recorded (opening balance only).
         assert_eq!(db.get_item(id).await.unwrap().item.on_hand_quantity, 3);
         let movements = db
-            .list_item_stock_movements(id, &MovementHistoryParams::default())
+            .list_item_stock_movements(Some(id), &MovementHistoryParams::default())
             .await
             .unwrap();
         assert_eq!(
@@ -1683,7 +1732,7 @@ mod tests {
             .unwrap();
 
         let all = db
-            .list_item_stock_movements(id, &MovementHistoryParams::default())
+            .list_item_stock_movements(Some(id), &MovementHistoryParams::default())
             .await
             .unwrap();
         assert_eq!(all.total, 3); // opening + 2 adjustments
@@ -1695,7 +1744,7 @@ mod tests {
             ..Default::default()
         };
         let filtered = db
-            .list_item_stock_movements(id, &only_damage)
+            .list_item_stock_movements(Some(id), &only_damage)
             .await
             .unwrap();
         assert_eq!(filtered.total, 1);

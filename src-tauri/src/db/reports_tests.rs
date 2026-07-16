@@ -637,3 +637,48 @@ async fn dashboard_summary_empty_database_returns_authoritative_zeros() {
     assert!(summary.outstanding_attention.is_empty());
     assert!(summary.slow_moving_attention.is_empty());
 }
+
+#[tokio::test]
+async fn test_explain_query_plans() {
+    let (_dir, db) = fresh_db().await;
+
+    let repair_explain: Vec<(i32, i32, i32, String)> = sqlx::query_as(
+        "EXPLAIN QUERY PLAN SELECT id FROM repair_jobs WHERE created_at >= '2026-01-01' AND created_at <= '2026-12-31' ORDER BY created_at DESC, id DESC LIMIT 10 OFFSET 0"
+    ).fetch_all(db.pool()).await.unwrap();
+    println!("REPAIR QUERY PLAN (Without Index):");
+    for row in &repair_explain {
+        println!("{:?}", row);
+    }
+
+    let movement_explain: Vec<(i32, i32, i32, String)> = sqlx::query_as(
+        "EXPLAIN QUERY PLAN SELECT id FROM stock_movements WHERE created_at >= '2026-01-01' AND created_at <= '2026-12-31' ORDER BY created_at DESC, id DESC LIMIT 10 OFFSET 0"
+    ).fetch_all(db.pool()).await.unwrap();
+    println!("STOCK MOVEMENT QUERY PLAN (Without Index):");
+    for row in &movement_explain {
+        println!("{:?}", row);
+    }
+
+    sqlx::query(
+        "CREATE INDEX idx_repair_jobs_created_at_test ON repair_jobs (created_at DESC, id DESC);",
+    )
+    .execute(db.pool())
+    .await
+    .unwrap();
+    sqlx::query("CREATE INDEX idx_stock_movements_created_at_test ON stock_movements (created_at DESC, id DESC);").execute(db.pool()).await.unwrap();
+
+    let repair_explain2: Vec<(i32, i32, i32, String)> = sqlx::query_as(
+        "EXPLAIN QUERY PLAN SELECT id FROM repair_jobs WHERE created_at >= '2026-01-01' AND created_at <= '2026-12-31' ORDER BY created_at DESC, id DESC LIMIT 10 OFFSET 0"
+    ).fetch_all(db.pool()).await.unwrap();
+    println!("REPAIR QUERY PLAN (With Index):");
+    for row in &repair_explain2 {
+        println!("{:?}", row);
+    }
+
+    let movement_explain2: Vec<(i32, i32, i32, String)> = sqlx::query_as(
+        "EXPLAIN QUERY PLAN SELECT id FROM stock_movements WHERE created_at >= '2026-01-01' AND created_at <= '2026-12-31' ORDER BY created_at DESC, id DESC LIMIT 10 OFFSET 0"
+    ).fetch_all(db.pool()).await.unwrap();
+    println!("STOCK MOVEMENT QUERY PLAN (With Index):");
+    for row in &movement_explain2 {
+        println!("{:?}", row);
+    }
+}

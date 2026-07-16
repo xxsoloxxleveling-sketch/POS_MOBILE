@@ -104,7 +104,7 @@ export function ReportingWorkspace() {
       const result = await reportsClient.exportReport({
         report: exportReport,
         format,
-        range: ['profit_loss', 'payment_reconciliation', 'inventory_movement_reconciliation', 'slow_moving_inventory', 'inventory_turnover'].includes(exportReport) ? range : undefined,
+        range: ['profit_loss', 'payment_reconciliation', 'inventory_movement_reconciliation', 'slow_moving_inventory', 'inventory_turnover', 'purchases', 'repairs', 'expenses', 'stock_movements'].includes(exportReport) ? range : undefined,
       });
       if (result.status === 'saved') setExportMessage(`Exported ${result.fileName ?? 'report file'}.`);
     } catch (reason) {
@@ -154,6 +154,10 @@ export function ReportingWorkspace() {
                 <option value="inventory_movement_reconciliation">Inventory movement reconciliation</option>
                 <option value="slow_moving_inventory">Slow-moving inventory</option>
                 <option value="inventory_turnover">Inventory turnover and velocity</option>
+                <option value="purchases">Purchases</option>
+                <option value="repairs">Repairs</option>
+                <option value="expenses">Expenses</option>
+                <option value="stock_movements">Stock movements</option>
               </select>
             </label>
             <Button aria-label="Export selected report as CSV" onClick={() => void runExport('csv')} disabled={!desktopEnabled || Boolean(exportBusy)}>CSV</Button>

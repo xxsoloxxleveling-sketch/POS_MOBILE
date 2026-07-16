@@ -28,8 +28,8 @@ const invokeOrPreview = async (deps, command, args, fallback, write = false) => 
 export const createExpensesClient = (deps) => ({
   getExpenseCategories: () =>
     invokeOrPreview(deps, EXPENSE_COMMANDS.getExpenseCategories, undefined, []),
-  listExpenses: (limit, offset) =>
-    invokeOrPreview(deps, EXPENSE_COMMANDS.listExpenses, { limit, offset }, []),
+  listExpenses: (params) =>
+    invokeOrPreview(deps, EXPENSE_COMMANDS.listExpenses, { params }, { items: [], total: 0, limit: params?.limit ?? 100, offset: params?.offset ?? 0 }),
   recordExpense: (req) =>
     invokeOrPreview(deps, EXPENSE_COMMANDS.recordExpense, { req }, null, true),
   listRecurringRules: () =>

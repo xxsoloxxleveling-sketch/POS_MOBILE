@@ -168,6 +168,8 @@ pub struct PurchaseListParams {
     pub search: Option<String>,
     pub supplier_id: Option<i64>,
     pub status: Option<PurchaseStatusFilter>,
+    pub date_from: Option<String>,
+    pub date_to: Option<String>,
     pub limit: Option<i64>,
     pub offset: Option<i64>,
 }
@@ -866,6 +868,16 @@ fn push_purchase_where<'a>(
         has_clause = true;
         qb.push("p.status = ").push_bind(status.as_str());
     }
+    if let Some(ref date_from) = params.date_from {
+        qb.push(if has_clause { " AND " } else { " WHERE " });
+        has_clause = true;
+        qb.push("p.purchase_date >= ").push_bind(date_from.clone());
+    }
+    if let Some(ref date_to) = params.date_to {
+        qb.push(if has_clause { " AND " } else { " WHERE " });
+        has_clause = true;
+        qb.push("p.purchase_date <= ").push_bind(date_to.clone());
+    }
     if let Some(pattern) = pattern {
         qb.push(if has_clause { " AND " } else { " WHERE " });
         qb.push("(p.normalized_reference LIKE ")
@@ -1517,6 +1529,9 @@ mod tests {
 
         let page = db
             .list_purchases(&PurchaseListParams {
+                supplier_id: Some(supplier_id),
+                date_from: None,
+                date_to: None,
                 limit: Some(10),
                 offset: Some(0),
                 ..PurchaseListParams::default()
@@ -1634,6 +1649,8 @@ mod tests {
                 search: Some("bbb".to_string()),
                 supplier_id: Some(supplier_id),
                 status: Some(PurchaseStatusFilter::Draft),
+                date_from: None,
+                date_to: None,
                 limit: Some(10),
                 offset: Some(0),
             })

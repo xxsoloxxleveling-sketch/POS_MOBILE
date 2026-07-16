@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use sqlx::FromRow;
+use sqlx::{FromRow, Sqlite};
 
 use crate::db::support::{map_read_error, map_write_error, trimmed_optional, MAX_PAGE_SIZE};
 use crate::db::Database;
@@ -7,7 +7,7 @@ use crate::error::{AppError, AppResult};
 
 const NOW: &str = "strftime('%Y-%m-%dT%H:%M:%SZ', 'now')";
 
-#[derive(Debug, Clone, Serialize, FromRow)]
+#[derive(Debug, Clone, Serialize, PartialEq, Eq, FromRow)]
 #[serde(rename_all = "camelCase")]
 pub struct ExpenseCategory {
     pub id: i64,
@@ -15,6 +15,24 @@ pub struct ExpenseCategory {
     pub is_active: bool,
     pub created_at: String,
     pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExpenseListParams {
+    pub date_from: Option<String>,
+    pub date_to: Option<String>,
+    pub limit: Option<i64>,
+    pub offset: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExpensePage {
+    pub items: Vec<Expense>,
+    pub total: i64,
+    pub limit: i64,
+    pub offset: i64,
 }
 
 #[derive(Debug, Clone, Serialize, FromRow)]
@@ -201,24 +219,65 @@ impl Database {
         .map_err(|e| map_read_error("expense_categories", e))
     }
 
-    pub async fn list_expenses(&self, limit: i64, offset: i64) -> AppResult<Vec<Expense>> {
-        let limit = limit.clamp(1, MAX_PAGE_SIZE);
-        let offset = offset.max(0);
-        sqlx::query_as(
+    pub async fn list_expenses(&self, params: ExpenseListParams) -> AppResult<ExpensePage> {
+        let limit = params.limit.unwrap_or(100).clamp(1, MAX_PAGE_SIZE);
+        let offset = params.offset.unwrap_or(0).max(0);
+
+        let mut qb_items = sqlx::QueryBuilder::<'_, Sqlite>::new(
             "SELECT
                 e.id, e.category_id, c.name as category_name, e.expense_date, e.amount_minor,
                 e.payment_method, e.vendor, e.notes, e.recurring_rule_id, e.idempotency_key,
                 e.created_at, e.updated_at
              FROM expenses e
-             JOIN expense_categories c ON c.id = e.category_id
-             ORDER BY e.expense_date DESC, e.id DESC
-             LIMIT ? OFFSET ?",
-        )
-        .bind(limit)
-        .bind(offset)
-        .fetch_all(self.pool())
-        .await
-        .map_err(|e| map_read_error("expenses", e))
+             JOIN expense_categories c ON c.id = e.category_id",
+        );
+        let mut qb_count =
+            sqlx::QueryBuilder::<'_, Sqlite>::new("SELECT COUNT(e.id) FROM expenses e");
+
+        let mut has_clause = false;
+        if let Some(ref date_from) = params.date_from {
+            qb_items
+                .push(" WHERE e.expense_date >= ")
+                .push_bind(date_from.clone());
+            qb_count
+                .push(" WHERE e.expense_date >= ")
+                .push_bind(date_from.clone());
+            has_clause = true;
+        }
+        if let Some(ref date_to) = params.date_to {
+            let prefix = if has_clause { " AND " } else { " WHERE " };
+            qb_items
+                .push(prefix)
+                .push("e.expense_date <= ")
+                .push_bind(date_to.clone());
+            qb_count
+                .push(prefix)
+                .push("e.expense_date <= ")
+                .push_bind(date_to.clone());
+        }
+
+        qb_items.push(" ORDER BY e.expense_date DESC, e.id DESC");
+        qb_items.push(" LIMIT ").push_bind(limit);
+        qb_items.push(" OFFSET ").push_bind(offset);
+
+        let items: Vec<Expense> = qb_items
+            .build_query_as()
+            .fetch_all(self.pool())
+            .await
+            .map_err(|e| map_read_error("expenses", e))?;
+
+        let total: i64 = qb_count
+            .build_query_scalar()
+            .fetch_one(self.pool())
+            .await
+            .map_err(|e| map_read_error("expenses count", e))?;
+
+        Ok(ExpensePage {
+            items,
+            total,
+            limit,
+            offset,
+        })
     }
 
     pub async fn record_expense(&self, req: CreateExpenseRequest) -> AppResult<Expense> {

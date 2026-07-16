@@ -15,10 +15,9 @@ pub async fn get_expense_categories(db: State<'_, Database>) -> AppResult<Vec<Ex
 #[tauri::command]
 pub async fn list_expenses(
     db: State<'_, Database>,
-    limit: i64,
-    offset: i64,
-) -> AppResult<Vec<Expense>> {
-    db.list_expenses(limit, offset).await
+    params: crate::db::expenses::ExpenseListParams,
+) -> AppResult<crate::db::expenses::ExpensePage> {
+    db.list_expenses(params).await
 }
 
 #[tauri::command]

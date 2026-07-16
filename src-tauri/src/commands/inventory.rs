@@ -62,7 +62,7 @@ pub async fn adjust_item_stock(
 #[tauri::command]
 pub async fn list_item_stock_movements(
     database: State<'_, Database>,
-    item_id: i64,
+    item_id: Option<i64>,
     params: MovementHistoryParams,
 ) -> AppResult<MovementPage> {
     database.list_item_stock_movements(item_id, &params).await

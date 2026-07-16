@@ -646,12 +646,12 @@ fn push_repair_list_filters(
             .push(" ESCAPE '\\')");
     }
     if let Some(date_from) = params.date_from.as_deref() {
-        qb.push(" AND substr(r.created_at, 1, 10) >= ")
-            .push_bind(date_from.to_string());
+        let from_ts = format!("{}T00:00:00Z", date_from);
+        qb.push(" AND r.created_at >= ").push_bind(from_ts);
     }
     if let Some(date_to) = params.date_to.as_deref() {
-        qb.push(" AND substr(r.created_at, 1, 10) <= ")
-            .push_bind(date_to.to_string());
+        let to_ts = format!("{}T23:59:59Z", date_to);
+        qb.push(" AND r.created_at <= ").push_bind(to_ts);
     }
 }
 
