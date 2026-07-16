@@ -393,6 +393,12 @@
           "markdownDescription": "Enables the get_customer_credit_summary_report command without any pre-configured scope."
         },
         {
+          "description": "Enables the get_dashboard_summary command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-dashboard-summary",
+          "markdownDescription": "Enables the get_dashboard_summary command without any pre-configured scope."
+        },
+        {
           "description": "Enables the get_database_health command without any pre-configured scope.",
           "type": "string",
           "const": "allow-get-database-health",
@@ -1051,6 +1057,12 @@
           "type": "string",
           "const": "deny-get-customer-credit-summary-report",
           "markdownDescription": "Denies the get_customer_credit_summary_report command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_dashboard_summary command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-dashboard-summary",
+          "markdownDescription": "Denies the get_dashboard_summary command without any pre-configured scope."
         },
         {
           "description": "Denies the get_database_health command without any pre-configured scope.",

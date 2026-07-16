@@ -7,6 +7,32 @@ export interface ReportDateRange {
   endDate: string;
 }
 
+export interface DashboardPaymentSummary {
+  method: string;
+  totalIncomingMinor: number;
+  totalOutgoingMinor: number;
+  netMinor: number;
+}
+
+export interface DashboardSummary {
+  period: ReportDateRange;
+  generatedAt: string;
+  currencyCode: string;
+  netSalesMinor: number;
+  grossProfitMinor: number;
+  expenseTotalMinor: number;
+  netProfitMinor: number;
+  payments: DashboardPaymentSummary[];
+  credit: import('./salesClient').CreditSummaryReport;
+  highRiskAgingMinor: number;
+  inventoryValueMinor: number;
+  lowStockCount: number;
+  outOfStockCount: number;
+  slowOrNoDemandCount: number;
+  outstandingAttention: import('./salesClient').OutstandingCreditRow[];
+  slowMovingAttention: SlowMovingInventoryRow[];
+}
+
 export interface ExpenseCategoryTotal {
   categoryId: number;
   categoryName: string;
@@ -86,6 +112,7 @@ export interface ExportRequest { report: ExportReport; format: ExportFormat; ran
 export interface ExportResponse { status: 'saved' | 'cancelled'; fileName: string | null }
 
 interface ReportsClient {
+  getDashboardSummary: (range: ReportDateRange) => Promise<DashboardSummary | null>;
   getProfitLoss: (range: ReportDateRange) => Promise<ProfitLossReport>;
   getPaymentReconciliation: (range: ReportDateRange) => Promise<PaymentReconciliationReport>;
   getInventoryValuation: () => Promise<InventoryValuationReport>;

@@ -7,15 +7,14 @@ phase plan.
 ## Checkpoint
 
 - Date: 2026-07-16.
-- Branch: `codex/phase-5e-reporting-exports`.
+- Branch: `codex/phase-5g-dashboard-metrics`.
 - Application version: `0.1.0-rc.1`.
 - SQLite schema head: version 7.
-- Practical roadmap progress: about 85%. Core shop operations and the
-  authoritative reporting foundation are implemented; dashboard analytics,
-  native report exports, backup/restore, audit review,
-  and final release hardening remain.
-- Automated release gate: passing for the reporting-export batch.
-- Manual visual UI verification: browser-preview Reports checks passed at
+- Practical roadmap progress: about 90%. Core shop operations, authoritative
+  reporting, and live dashboard metrics are implemented; backup/restore,
+  audit review, and final release hardening remain.
+- Automated release gate: passing for the dashboard-metrics batch.
+- Manual visual UI verification: browser-preview Dashboard checks passed at
   1280x720, 1024px, and 768px without page overflow or console errors. Native
   Tauri desktop acceptance remains pending.
 
@@ -28,7 +27,7 @@ phase plan.
 | 2 | Inventory, suppliers, purchasing, stock movements | Core complete | CSV import/export and broader operational exports remain. |
 | 3 | POS, sales, payments, held sales, returns, receipts | Core complete | Additional payment rails and final shop acceptance testing remain. |
 | 4 | Customers, repairs, credit, expenses, recurring expenses | Core complete | Broader customer-history UX and manual visual acceptance remain. |
-| 5 | Dashboard, profit/loss, reports, aging, exports | In progress | Dashboard metrics, inventory aging, and broader operational reports remain. Authoritative P&L, payment reconciliation, current inventory valuation, customer-credit reports, and PDF/CSV exports are connected. |
+| 5 | Dashboard, profit/loss, reports, aging, exports | In progress | Broader purchase/supplier/repair-performance reports remain. Authoritative dashboard metrics, P&L, payment reconciliation, current inventory valuation, customer-credit reports, and PDF/CSV exports are connected. |
 | 6 | Backup, restore, audit review, packaging, hardening | Partially started | NSIS packaging works. Backup/restore commands and UI, audit-log UI, performance testing, accessibility review, and release acceptance remain. |
 
 ## Implemented Workflows
@@ -108,21 +107,22 @@ enforcement and `PRAGMA integrity_check` are covered.
 
 ## Remaining Priorities
 
-1. Connect authoritative dashboard metrics and remove the intentionally empty
-   dashboard state.
-2. Add the remaining purchase, supplier, repair-performance, stock-movement,
+1. Add the remaining purchase, supplier, repair-performance, stock-movement,
    and expense-detail reports.
-3. Connect the authoritative reporting services to live dashboard metrics.
-4. Implement verified backup and restore plus audit-log review.
-5. Run manual desktop/tablet UI, keyboard, focus, reduced-motion, console, and
+2. Implement verified backup and restore plus audit-log review.
+3. Run manual desktop/tablet UI, keyboard, focus, reduced-motion, console, and
    real-shop acceptance checks.
-6. Complete performance review, installer smoke testing, versioning, and final
+4. Complete performance review, installer smoke testing, versioning, and final
    release notes.
 
 ## Known Limitations
 
-- The Dashboard does not yet calculate live totals; it directs users to the
-  implemented operational workspaces without inventing values.
+- The Dashboard now loads live authoritative metrics through the typed
+  `get_dashboard_summary` command. Financial/payment/slow-demand values use
+  the selected inclusive UTC-prefix report range; inventory valuation, stock
+  alerts, and outstanding credit are current-state values. Existing report
+  services still read from the shared pool individually, so this command has
+  one typed boundary but not a single SQLite read-transaction snapshot.
 - Reports now contains the authoritative financial foundation, inventory
   reconciliation/aging indicators, sell-through/velocity, and the existing
   sales/return workflow. Purchase/supplier activity and repair-performance

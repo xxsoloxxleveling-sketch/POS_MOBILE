@@ -126,6 +126,7 @@ pub fn run() {
             commands::customer_credit::get_credit_aging_report,
             commands::customer_credit::get_customer_credit_summary_report,
             commands::reports::get_profit_loss_report,
+            commands::reports::get_dashboard_summary,
             commands::reports::get_payment_reconciliation_report,
             commands::reports::get_inventory_valuation_report,
             commands::reports::get_inventory_movement_reconciliation_report,

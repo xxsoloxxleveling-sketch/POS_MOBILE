@@ -4,9 +4,9 @@ use crate::exports::{ExportRequest, ExportResponse};
 use crate::{
     db::{
         reports::{
-            InventoryMovementReport, InventoryReportRequest, InventoryTurnoverReport,
-            InventoryValuationReport, PaymentReconciliationReport, ProfitLossReport,
-            ReportDateRange, SlowMovingInventoryReport,
+            DashboardSummary, InventoryMovementReport, InventoryReportRequest,
+            InventoryTurnoverReport, InventoryValuationReport, PaymentReconciliationReport,
+            ProfitLossReport, ReportDateRange, SlowMovingInventoryReport,
         },
         Database,
     },
@@ -19,6 +19,14 @@ pub async fn get_profit_loss_report(
     db: State<'_, Database>,
 ) -> AppResult<ProfitLossReport> {
     db.get_profit_loss_report(range).await
+}
+
+#[tauri::command]
+pub async fn get_dashboard_summary(
+    range: ReportDateRange,
+    db: State<'_, Database>,
+) -> AppResult<DashboardSummary> {
+    db.get_dashboard_summary(range).await
 }
 
 #[tauri::command]

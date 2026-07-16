@@ -614,3 +614,26 @@ async fn finalized_repairs_recognize_revenue_cost_payment_and_credit() {
         200
     );
 }
+
+#[tokio::test]
+async fn dashboard_summary_empty_database_returns_authoritative_zeros() {
+    let (_dir, db) = fresh_db().await;
+    let summary = db.get_dashboard_summary(range()).await.unwrap();
+    assert_eq!(summary.net_sales_minor, 0);
+    assert_eq!(summary.gross_profit_minor, 0);
+    assert_eq!(summary.expense_total_minor, 0);
+    assert_eq!(summary.net_profit_minor, 0);
+    assert!(summary
+        .payments
+        .iter()
+        .all(|row| row.total_incoming_minor == 0
+            && row.total_outgoing_minor == 0
+            && row.net_minor == 0));
+    assert_eq!(summary.credit.total_outstanding_minor, 0);
+    assert_eq!(summary.inventory_value_minor, 0);
+    assert_eq!(summary.low_stock_count, 0);
+    assert_eq!(summary.out_of_stock_count, 0);
+    assert_eq!(summary.slow_or_no_demand_count, 0);
+    assert!(summary.outstanding_attention.is_empty());
+    assert!(summary.slow_moving_attention.is_empty());
+}

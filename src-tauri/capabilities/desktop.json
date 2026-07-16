@@ -104,6 +104,7 @@
     "allow-get-credit-aging-report",
     "allow-get-customer-credit-summary-report",
     "allow-get-profit-loss-report",
+    "allow-get-dashboard-summary",
     "allow-get-payment-reconciliation-report",
     "allow-get-inventory-valuation-report",
     "allow-get-inventory-movement-reconciliation-report",

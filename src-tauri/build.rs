@@ -98,6 +98,7 @@ fn main() {
             "get_credit_aging_report",
             "get_customer_credit_summary_report",
             "get_profit_loss_report",
+            "get_dashboard_summary",
             "get_payment_reconciliation_report",
             "get_inventory_valuation_report",
             "get_inventory_movement_reconciliation_report",

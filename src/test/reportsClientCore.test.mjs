@@ -5,6 +5,7 @@ import { createReportsClient, REPORT_COMMANDS } from '../lib/reportsClientCore.m
 test('report command names stay aligned with the backend', () => {
   assert.deepEqual(REPORT_COMMANDS, {
     getProfitLossReport: 'get_profit_loss_report',
+    getDashboardSummary: 'get_dashboard_summary',
     getPaymentReconciliationReport: 'get_payment_reconciliation_report',
     getInventoryValuationReport: 'get_inventory_valuation_report',
     getInventoryMovementReconciliationReport: 'get_inventory_movement_reconciliation_report',
@@ -26,6 +27,7 @@ test('desktop report client sends typed argument shapes', async () => {
   });
   const range = { startDate: '2026-07-01', endDate: '2026-07-31' };
   await client.getProfitLoss(range);
+  await client.getDashboardSummary(range);
   await client.getPaymentReconciliation(range);
   await client.getInventoryValuation();
   await client.getInventoryMovementReconciliation({ range, limit: 25, offset: 0 });
@@ -34,6 +36,7 @@ test('desktop report client sends typed argument shapes', async () => {
   await client.exportReport({ report: 'profit_loss', format: 'csv', range });
   assert.deepEqual(calls, [
     [REPORT_COMMANDS.getProfitLossReport, { range }],
+    [REPORT_COMMANDS.getDashboardSummary, { range }],
     [REPORT_COMMANDS.getPaymentReconciliationReport, { range }],
     [REPORT_COMMANDS.getInventoryValuationReport, undefined],
     [REPORT_COMMANDS.getInventoryMovementReconciliationReport, { request: { range, limit: 25, offset: 0 } }],
@@ -54,6 +57,7 @@ test('browser preview returns empty read-only reports without invoking', async (
   assert.equal((await client.getProfitLoss(range)).grossSalesMinor, 0);
   assert.deepEqual((await client.getPaymentReconciliation(range)).rows, []);
   assert.equal((await client.getInventoryValuation()).inventoryValueMinor, 0);
+  assert.equal(await client.getDashboardSummary(range), null);
   assert.deepEqual(calls, []);
 });
 

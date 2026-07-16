@@ -7,6 +7,9 @@ use super::support::map_read_error;
 use super::Database;
 use crate::error::{AppError, AppResult};
 
+use super::customer_credit::{CreditSummaryReport, OutstandingCreditRow};
+use super::items::InventorySummary;
+
 const MAX_REPORT_DAYS: i64 = 366;
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
@@ -178,6 +181,36 @@ pub struct InventoryTurnoverReport {
     pub total: i64,
     pub limit: i64,
     pub offset: i64,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct DashboardPaymentSummary {
+    pub method: String,
+    pub total_incoming_minor: i64,
+    pub total_outgoing_minor: i64,
+    pub net_minor: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DashboardSummary {
+    pub period: ReportDateRange,
+    pub generated_at: String,
+    pub currency_code: String,
+    pub net_sales_minor: i64,
+    pub gross_profit_minor: i64,
+    pub expense_total_minor: i64,
+    pub net_profit_minor: i64,
+    pub payments: Vec<DashboardPaymentSummary>,
+    pub credit: CreditSummaryReport,
+    pub high_risk_aging_minor: i64,
+    pub inventory_value_minor: i64,
+    pub low_stock_count: i64,
+    pub out_of_stock_count: i64,
+    pub slow_or_no_demand_count: i64,
+    pub outstanding_attention: Vec<OutstandingCreditRow>,
+    pub slow_moving_attention: Vec<SlowMovingInventoryRow>,
 }
 
 fn checked_add(a: i64, b: i64) -> AppResult<i64> {
@@ -487,6 +520,24 @@ impl Database {
         Ok((net, row, last_in, last_demand, closing))
     }
 
+    fn classify_slow_moving(
+        net: i64,
+        last_demand: Option<&String>,
+        days: i64,
+    ) -> AppResult<&'static str> {
+        if last_demand.is_none() {
+            Ok("Never sold/used")
+        } else if net == 0 {
+            Ok("No demand in selected period")
+        } else if net >= days {
+            Ok("Fast moving")
+        } else if checked_mul(net, 4)? >= days {
+            Ok("Moving")
+        } else {
+            Ok("Slow moving")
+        }
+    }
+
     pub async fn get_inventory_movement_reconciliation_report(
         &self,
         request: InventoryReportRequest,
@@ -561,17 +612,7 @@ impl Database {
             } else {
                 None
             };
-            let classification = if last_demand.is_none() {
-                "Never sold/used"
-            } else if net == 0 {
-                "No demand in selected period"
-            } else if net >= days {
-                "Fast moving"
-            } else if checked_mul(net, 4)? >= days {
-                "Moving"
-            } else {
-                "Slow moving"
-            };
+            let classification = Self::classify_slow_moving(net, last_demand.as_ref(), days)?;
             rows.push(SlowMovingInventoryRow {
                 item_id: id,
                 sku,
@@ -672,6 +713,121 @@ impl Database {
             total,
             limit,
             offset,
+        })
+    }
+
+    pub async fn get_dashboard_summary(
+        &self,
+        range: ReportDateRange,
+    ) -> AppResult<DashboardSummary> {
+        // Existing report services read through the shared pool. This keeps
+        // one typed Tauri boundary and reuses their authoritative logic; a
+        // common read-transaction adapter is deferred until those services
+        // accept a shared executor.
+        let range = range.validate()?;
+        let profit = self.get_profit_loss_report(range.clone()).await?;
+        let payments = self
+            .get_payment_reconciliation_report(range.clone())
+            .await?;
+        let inventory = self.get_inventory_valuation_report().await?;
+        let inventory_summary: InventorySummary = self.get_inventory_summary().await?;
+        let credit = self.get_customer_credit_summary_report().await?;
+        let outstanding = self.get_outstanding_credit_report().await?;
+        let aging = self.get_credit_aging_report().await?;
+        let high_risk_aging_minor = aging.iter().try_fold(0_i64, |total, row| {
+            total
+                .checked_add(row.days_90_plus_minor)
+                .ok_or_else(AppError::validation)
+        })?;
+
+        let days = days_from_civil(
+            parse_iso_date(&range.end_date)?.0,
+            parse_iso_date(&range.end_date)?.1,
+            parse_iso_date(&range.end_date)?.2,
+        ) - days_from_civil(
+            parse_iso_date(&range.start_date)?.0,
+            parse_iso_date(&range.start_date)?.1,
+            parse_iso_date(&range.start_date)?.2,
+        ) + 1;
+        let items = self
+            .inventory_report_items(&InventoryReportRequest {
+                range: range.clone(),
+                search: None,
+                limit: None,
+                offset: None,
+            })
+            .await?;
+        let mut slow_or_no_demand_count = 0_i64;
+        let mut slow_moving_attention = Vec::new();
+        for (id, sku, item_name, current_quantity, average_cost_minor) in items {
+            let movements = self.inventory_report_movements(id, &range).await?;
+            let (net, _, last_stock_in_date, last_demand_date, _) =
+                Self::movement_totals(&movements, &range)?;
+            let classification = Self::classify_slow_moving(net, last_demand_date.as_ref(), days)?;
+            if matches!(
+                classification,
+                "Never sold/used" | "No demand in selected period" | "Slow moving"
+            ) {
+                slow_or_no_demand_count = slow_or_no_demand_count
+                    .checked_add(1)
+                    .ok_or_else(AppError::validation)?;
+                if slow_moving_attention.len() < 5 {
+                    slow_moving_attention.push(SlowMovingInventoryRow {
+                        item_id: id,
+                        sku,
+                        item_name,
+                        current_quantity,
+                        average_cost_minor,
+                        current_value_minor: if current_quantity > 0 {
+                            checked_mul(current_quantity, average_cost_minor)?
+                        } else {
+                            0
+                        },
+                        last_stock_in_date,
+                        last_demand_date,
+                        days_since_last_demand: None,
+                        net_units_consumed: net,
+                        average_daily_demand_numerator: net,
+                        average_daily_demand_denominator: days,
+                        days_of_supply_numerator: None,
+                        days_of_supply_denominator: None,
+                        movement_classification: classification.to_string(),
+                    });
+                }
+            }
+        }
+
+        let generated_at =
+            sqlx::query_scalar::<_, String>("SELECT strftime('%Y-%m-%dT%H:%M:%SZ', 'now')")
+                .fetch_one(self.pool())
+                .await
+                .map_err(|error| map_read_error("dashboard summary timestamp", error))?;
+        Ok(DashboardSummary {
+            period: range,
+            generated_at,
+            currency_code: profit.currency_code,
+            net_sales_minor: profit.net_sales_minor,
+            gross_profit_minor: profit.gross_profit_minor,
+            expense_total_minor: profit.expense_total_minor,
+            net_profit_minor: profit.net_profit_minor,
+            payments: payments
+                .rows
+                .into_iter()
+                .map(|row| DashboardPaymentSummary {
+                    method: row.method,
+                    total_incoming_minor: row.total_incoming_minor,
+                    total_outgoing_minor: row.total_outgoing_minor,
+                    net_minor: row.net_minor,
+                })
+                .collect(),
+            credit,
+            high_risk_aging_minor,
+            inventory_value_minor: inventory.inventory_value_minor,
+            low_stock_count: inventory_summary.low_stock_count,
+            out_of_stock_count: inventory_summary.out_of_stock_count,
+            slow_or_no_demand_count,
+            outstanding_attention: outstanding.into_iter().take(5).collect(),
+            slow_moving_attention,
         })
     }
 

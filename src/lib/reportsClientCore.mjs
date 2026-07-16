@@ -1,5 +1,6 @@
 export const REPORT_COMMANDS = Object.freeze({
   getProfitLossReport: 'get_profit_loss_report',
+  getDashboardSummary: 'get_dashboard_summary',
   getPaymentReconciliationReport: 'get_payment_reconciliation_report',
   getInventoryValuationReport: 'get_inventory_valuation_report',
   getInventoryMovementReconciliationReport: 'get_inventory_movement_reconciliation_report',
@@ -49,6 +50,7 @@ const invokeOrPreview = async (deps, command, args, fallback) => {
 };
 
 export const createReportsClient = (deps) => ({
+  getDashboardSummary: (range) => invokeOrPreview(deps, REPORT_COMMANDS.getDashboardSummary, { range }, null),
   getProfitLoss: (range) =>
     invokeOrPreview(deps, REPORT_COMMANDS.getProfitLossReport, { range }, emptyProfitLoss(range)),
   getPaymentReconciliation: (range) =>
