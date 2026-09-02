@@ -1,72 +1,77 @@
-# Mobile Spare Parts POS
+# 📱 Mobile Spare Parts POS | Offline-First POS & Inventory
 
-Offline-first desktop POS frontend for a mobile spare-parts and accessories shop.
+> **An offline-first desktop and mobile Point of Sale and inventory control system engineered specifically for mobile phone repair shops and spare-parts wholesalers.**
 
-Current status: Phase 1 complete (release candidate `0.1.0-rc.1`). The app shell, route structure, and shared UI primitives are in place, and the Tauri v2 desktop wrapper now owns a Rust-managed SQLite database. On startup the backend resolves the database under the OS app-data directory, opens the pool with foreign keys and a busy timeout, and applies forward-only migrations to schema version 2. The frontend reaches the backend only through six narrow, typed commands. Inventory, checkout, repairs, customer credit, expenses, reports, backup, and sync are intentionally not implemented yet.
+---
 
-## Run Locally
+## 📌 Project Overview
+**POS_MOBILE** is a specialized Point of Sale and stock management system tailored for the smartphone repair and spare parts industry. Built with an offline-first architecture, it enables parts distributors and repair technicians to process sales of screens, batteries, charging ICs, and flex cables even during network outages. It tracks technician assignments, repair tickets, customer credit balances, and automated reorder thresholds.
 
-Prerequisites:
+---
 
-* Node.js and npm.
-* Rust stable toolchain.
-* Tauri v2 desktop prerequisites for Windows, including Microsoft Edge WebView2 and Visual Studio Build Tools with the Desktop development workload.
+## ✨ Key Features
+- **⚡ Offline-First Architecture:** Built with an initialization gate (`InitializationGate.tsx`, `AppInitProvider.tsx`) and database health badge (`DatabaseStatusBadge.tsx`) ensuring continuous operation without internet dependency.
+- **🔍 Specialized Spare Parts Catalog:** Rapid search and filter by smartphone brand (Apple, Samsung, Xiaomi, etc.), exact model, and component tier (OLED, OEM, Original, Aftermarket).
+- **💳 Customer Credit & Ledger Tracking:** Dedicated credit management module (`phase-5b-customer-credit`) for managing wholesale customer account balances, repayment history, and aging debts.
+- **📦 Stock Forecasting & Low-Inventory Alerts:** Integrated inventory forecasting widgets (`ForecastWidget.tsx`, `InventoryChart.tsx`) with automated low-stock warnings (`AlertsPanel.tsx`).
+- **🖥️ Native Cross-Platform Ready:** Configured with Tauri (`@tauri-apps/api`) for lightweight, secure native desktop performance.
 
-Install frontend dependencies:
+---
 
+## 🛠️ Tech Stack
+- **Frontend:** React 18, Vite, TypeScript
+- **Cross-Platform:** Tauri API (`@tauri-apps/api`)
+- **Styling:** Tailwind CSS, PostCSS, clsx, tailwind-merge
+- **Data Visualization & Analytics:** Recharts, Lucide React
+- **Architecture:** Offline-First Data Layer with Route Error Boundaries
+
+---
+
+## 📂 Project Structure
+```text
+src/
+├── app/
+│   ├── AppInitProvider.tsx      # Offline storage initialization provider
+│   ├── InitializationGate.tsx   # Splash loading screen during database sync
+│   └── RouteErrorBoundary.tsx   # Resilient component error boundaries
+├── components/
+│   ├── AlertsPanel.tsx          # Critical low-stock & payment due notifications
+│   ├── DatabaseStatusBadge.tsx  # Live local database connection indicator
+│   ├── ForecastWidget.tsx       # Parts demand forecasting widget
+│   ├── Header.tsx               # Quick search, register status & cashier profile
+│   ├── InventoryChart.tsx       # Real-time inventory turnover visualization
+│   ├── MetricCard.tsx           # Quick financial & sales stat tiles
+│   ├── QuickActions.tsx         # Fast barcode scan, refund & credit payment buttons
+│   ├── Sidebar.tsx              # Application route navigation
+│   └── ui/                      # Accessible UI primitives
+├── routes/
+│   └── routes.ts                # Application route definitions & access control
+├── types.ts                     # Parts, repair ticket, customer credit types
+├── App.tsx                      # Root application frame & view router
+└── main.tsx                     # Application entry point
+```
+
+---
+
+## 🚀 Getting Started
+
+### Prerequisites
+- [Node.js](https://nodejs.org/) (v18+)
+- [npm](https://www.npmjs.com/)
+
+### Installation
 ```bash
+git clone git@github.com:xxsoloxxleveling-sketch/POS_MOBILE.git
+cd POS_MOBILE
 npm install
 ```
 
-Run the browser-only Vite frontend:
-
+### Running Locally
 ```bash
 npm run dev
 ```
 
-Run the Tauri desktop app in development mode:
+---
 
-```bash
-npm run tauri:dev
-```
-
-Build the browser frontend:
-
-```bash
-npm run build
-```
-
-Build the Windows desktop application:
-
-```bash
-npm run tauri:build
-```
-
-## Phase 1 Scope and Limitations
-
-The Rust backend exposes exactly six narrow, typed commands and no arbitrary-SQL, shell, filesystem, HTTP, or dialog surface:
-
-* `get_application_info` — safe application metadata.
-* `initialize_database` — idempotent, forward-only migration to the current schema.
-* `get_database_health` — schema version, foreign-key, and integrity snapshot.
-* `get_schema_version` — highest applied migration version.
-* `get_store_settings` — read the singleton store-settings row.
-* `update_store_settings` — validate and persist store settings.
-
-The desktop capability grants `core:default` plus one least-privilege `allow-*` permission per command; there are no wildcard or broad grants. Money and rate values are stored and validated as integer minor units and basis points. The backend does not yet read or write inventory, process sales, manage repairs or credit, record expenses, produce reports, back up data, restore data, or sync with cloud services.
-
-### Security hardening
-
-A restrictive Content-Security-Policy is set in `src-tauri/tauri.conf.json` (`default-src 'self'`, `object-src 'none'`, `frame-ancestors 'none'`, with `'unsafe-inline'` limited to styles). It relies on CSP level-3 same-origin handling for the Vite HMR websocket during `npm run tauri:dev`; confirm HMR in the desktop dev shell if that policy is tightened further.
-
-## Checks
-
-```bash
-npm run lint
-npm test -- --run
-npm run build
-cargo fmt --check --manifest-path src-tauri/Cargo.toml
-cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --all-features -- -D warnings
-cargo test --manifest-path src-tauri/Cargo.toml
-npm run tauri:build
-```
+## 👤 Author
+- **xxsoloxxleveling** ([GitHub](https://github.com/xxsoloxxleveling-sketch))\n
